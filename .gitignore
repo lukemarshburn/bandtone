@@ -1,0 +1,9 @@
+build/
+dist/
+.debug/
+node_modules/
+__pycache__/
+*.keystore
+*.jks
+*.apk
+*.idsig

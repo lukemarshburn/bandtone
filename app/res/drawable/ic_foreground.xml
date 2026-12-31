@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A guitar amp with a handle; the speaker is five level bars. Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FF9B56" android:strokeWidth="3.5" android:strokeLineJoin="round" android:strokeLineCap="round"
+        android:pathData="M34,33h40a4,4 0 0 1 4,4v34a4,4 0 0 1 -4,4h-40a4,4 0 0 1 -4,-4v-34a4,4 0 0 1 4,-4z M46,33v-3a3,3 0 0 1 3,-3h10a3,3 0 0 1 3,3v3" />
+    <path android:fillColor="#FF9B56" android:pathData="M36,50a2,2 0 0 1 4,0v16a2,2 0 0 1 -4,0z M44,44a2,2 0 0 1 4,0v22a2,2 0 0 1 -4,0z M52,40a2,2 0 0 1 4,0v26a2,2 0 0 1 -4,0z M60,46a2,2 0 0 1 4,0v20a2,2 0 0 1 -4,0z M68,52a2,2 0 0 1 4,0v14a2,2 0 0 1 -4,0z" />
+</vector>

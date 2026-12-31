@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#181a19">
+  <title>@APP_NAME@</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="offline">
+  <header class="top">
+    <span class="brand"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-name">@APP_NAME@</span></span>
+    <span class="status" role="status"><span id="status-dot" class="dot"></span><span id="status-label">Not connected</span></span>
+    <button id="menu-button" class="icon-button" aria-label="Menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </header>
+
+  <div id="demo-bar" class="demo-bar" hidden><span><b>Demo.</b> This is a simulated amp. Nothing reaches your real one.</span><button id="exit-demo" class="button">Exit</button></div>
+
+  <main id="main" tabindex="-1">
+    <section id="view-connect" class="connect">
+      <h1 id="connect-title">Connect to your amp</h1>
+      <p id="connect-text" class="lead"></p>
+      <div id="connect-problem" class="problem" role="alert" hidden></div>
+      <div id="connect-devices" class="devices" hidden></div>
+      <div class="connect-actions">
+        <button id="connect" class="button primary big">Connect</button>
+        <button id="connect-cancel" class="button big" hidden>Cancel</button>
+        <button id="connect-fix" class="button big" hidden></button>
+        <button id="demo" class="button big">Try the demo</button>
+      </div>
+      <ul class="tips">
+        <li>Turn the amp on and stay close to it</li>
+        <li>If it is not found, press the amp’s Bluetooth button</li>
+        <li>Close JBL One. The amp may accept only one control app</li>
+      </ul>
+    </section>
+
+    <section id="view-sound" hidden>
+      <div id="sound-state"></div>
+      <h2>Pickups</h2>
+      <div id="pickups" class="card pickup-card"></div>
+      <h2>Signal chain</h2>
+      <div id="chain" class="chain" role="group" aria-label="Effect blocks"></div>
+      <div id="editor" class="card editor"></div>
+      <p class="fine">This app cannot see changes made with the amp’s own knobs or JBL One. If you use them, load the preset again here before editing.</p>
+    </section>
+
+    <section id="view-volume" hidden>
+      <h1>Guitar volume</h1>
+      <div id="volume" class="card"></div>
+      <p class="fine">This is the amp’s guitar level, in 32 steps. It is separate from the Amp block’s Volume and from Bluetooth music.</p>
+    </section>
+
+    <section id="view-practice" hidden>
+      <h1>Practice tools</h1>
+      <div class="segments" role="group" aria-label="Practice tool">
+        <button data-group="drum">Drums</button><button data-group="metronome">Metronome</button><button data-group="tuner">Tuner</button><button data-group="looper">Looper</button>
+      </div>
+      <div id="practice" class="card"></div>
+    </section>
+  </main>
+
+  <footer class="dock">
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span><button id="notice-close" class="icon-button" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div id="busy" class="busy" role="status" aria-live="polite" hidden><span class="spinner"></span><span id="busy-label"></span></div>
+    <div class="now">
+      <button id="previous" class="icon-button" data-request aria-label="Load the previous preset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button id="open-presets" class="now-preset" aria-haspopup="dialog"><span id="now-number" class="now-number"></span><span class="now-text"><strong id="now-name"></strong><small id="now-note"></small></span></button>
+      <button id="next" class="icon-button" data-request aria-label="Load the next preset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button id="save" class="button primary" data-request hidden>Save</button>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <button id="tab-presets" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Presets</button>
+      <button data-tab="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v5m0 4v7M17 4v9m0 4v3M4 11h6M14 15h6"/></svg>Sound</button>
+      <button data-tab="volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4zM17 9a4 4 0 0 1 0 6"/></svg>Volume</button>
+      <button data-tab="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h8l-2-16h-4zM12 14l5-7"/></svg>Practice</button>
+    </nav>
+  </footer>
+
+  <dialog id="presets-dialog" class="sheet full" aria-labelledby="presets-title">
+    <div class="sheet-head"><h2 id="presets-title">Presets</h2><button class="icon-button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-tools">
+      <input id="search" class="field" type="search" placeholder="Search" aria-label="Search presets" autocomplete="off" enterkeyhint="search">
+      <div class="segments" role="group" aria-label="Show"><button data-filter="all">All</button><button data-filter="user">My presets</button></div>
+    </div>
+    <div id="preset-list" class="preset-list"></div>
+  </dialog>
+
+  <dialog id="menu-dialog" class="sheet" aria-label="Menu">
+    <button id="menu-read" class="menu-item" data-request>Read the amp again</button>
+    <button id="menu-reload" class="menu-item" data-request>Reload the saved sound</button>
+    <button id="menu-save-as" class="menu-item" data-request>Save as new preset</button>
+    <button id="menu-rename" class="menu-item" data-request>Rename this preset</button>
+    <button id="menu-disconnect" class="menu-item">Disconnect</button>
+    <button id="menu-about" class="menu-item">About</button>
+    <button class="menu-item soft" data-close>Close</button>
+  </dialog>
+
+  <dialog id="name-dialog" class="box" aria-labelledby="name-title">
+    <form id="name-form" novalidate>
+      <h2 id="name-title"></h2>
+      <p id="name-text"></p>
+      <label for="name-input">Preset name</label>
+      <input id="name-input" class="field" maxlength="48" autocomplete="off" enterkeyhint="done">
+      <p id="name-error" class="field-error" role="alert"></p>
+      <div class="box-actions"><button type="button" class="button" data-close>Cancel</button><button id="name-submit" type="submit" class="button primary"></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="box" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="box-actions"><button class="button" data-close>Cancel</button><button id="confirm-yes" class="button primary"></button></div>
+  </dialog>
+
+  <dialog id="about-dialog" class="sheet full" aria-labelledby="about-title">
+    <div class="sheet-head"><h2 id="about-title">About</h2><button class="icon-button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="about">
+      <p><b>@APP_NAME@ <span id="version"></span></b></p>
+      <p>An unofficial app for the JBL BandBox Solo. It is not made, approved or supported by JBL or Harman. Their names are used only to say which amp it works with.</p>
+      <p>Based on BandBox Studio for macOS by opethlike and contributors:<br>github.com/opethlike/bandbox-studio</p>
+      <p>The app talks to the amp over Bluetooth and has no internet access. Your pickup choices stay on this phone.</p>
+      <p>While connected, it keeps the connection when you leave the app or the screen turns off, and shows a notification if Android allows it. Swiping the app away disconnects. The sound on the amp stays as it is.</p>
+      <h3>Licences</h3>
+      <pre id="licences"></pre>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

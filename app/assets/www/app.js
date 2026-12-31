@@ -1,0 +1,704 @@
+// The screen. Sliders and lists only change a draft; every change to the amp
+// starts at a labelled button.
+import * as android from './android.js';
+import { Effects, modelIdOf, UNKNOWN } from './core/effects.js';
+import { Link } from './core/link.js';
+import { DRUM_BARS, METRONOME_BARS } from './core/looper.js';
+import { MAX_VOLUME } from './core/mixer.js';
+import { settingSchema } from './core/onboard.js';
+import { Panel } from './core/panel.js';
+import { PICKUPS, PickupNotes } from './core/pickups.js';
+import { FIRST_USER_ID } from './core/presets.js';
+import { SimulatedAmp } from './core/sim.js';
+
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+const BLOCKS = { GAT: ['Gate', 'Noise gate'], COM: ['Comp', 'Compressor'], WAH: ['Wah', 'Drive and wah'], AMP: ['Amp', 'Amplifier'],
+  CAB: ['Cab', 'Cabinet'], MOD: ['Mod', 'Modulation'], DLY: ['Delay', 'Delay'], RVB: ['Reverb', 'Reverb'] };
+const TOOLS = {
+  drum: { about: 'A backing beat from the amp.', controls: ['drum_enabled', 'drum_bpm', 'drum_pattern'] },
+  metronome: { about: 'A steady click from the amp.', controls: ['metronome_enabled', 'metronome_bpm', 'metronome_meter'] },
+  tuner: { about: 'Settings for the amp’s built-in tuner. Open the tuner on the amp itself to tune each string.',
+    controls: ['tuner_instrument', 'tuner_tuning', 'tuner_mode', 'tuner_reference_hz', 'tuner_chromatic'] },
+  looper: { about: 'Record one new loop, or control the loop on the amp. This app never records over, clears or deletes a loop.',
+    controls: ['looper_recording_state', 'looper_playback', 'looper_recorded_length', 'looper_layer_count', 'looper_bars'] },
+};
+const LABELS = {
+  drum_enabled: 'Drums', drum_bpm: 'Tempo', drum_pattern: 'Pattern', metronome_enabled: 'Metronome', metronome_bpm: 'Tempo',
+  metronome_meter: 'Time signature', tuner_mode: 'String', tuner_instrument: 'Instrument', tuner_reference_hz: 'Reference pitch',
+  tuner_tuning: 'Tuning', tuner_chromatic: 'Chromatic', looper_playback: 'Playback', looper_recording_state: 'Recording',
+  looper_recorded_length: 'Length', looper_layer_count: 'Layers', looper_bars: 'Bars',
+};
+const CHOICE_NAMES = { rnb: 'R&B', dadgad: 'DADGAD', drop_c_sharp: 'Drop C#', drop_c_sharp_alt_1: 'Drop C# (alternate)', bass_bead: 'Bass BEAD',
+  guitar_3_plus_3: 'Guitar, 3 + 3 headstock', guitar_6_in_line: 'Guitar, 6 in line', bass_4_string: 'Bass, 4 strings', start_first: 'Recording',
+  start_second: 'Recording', start_third: 'Recording', stop: 'Stopped', play: 'Playing', pause: 'Paused', resume: 'Playing' };
+const choiceName = (value) => CHOICE_NAMES[value] ?? value.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase())
+  .replace(/\b(open|drop) ([a-g])$/i, (_, word, note) => `${word} ${note.toUpperCase()}`);
+
+let effects;
+let panel;
+let session = null; // { link, stop } while connected
+let connecting = null; // null, or { text, devices }
+const ui = { tab: 'sound', group: 'drum', slotId: 3, filter: 'all', problem: null };
+const drafts = { values: new Map(), models: new Map(), tools: new Map(), volume: null };
+const readings = { tools: new Map(), volume: null };
+
+// ---- Small helpers ----
+
+const snapshot = () => panel.snapshot();
+const slotOf = (state, id = ui.slotId) => state.current?.slots.find((s) => s.slot_id === id);
+const numberOf = (state, id) => state.presets.findIndex((p) => p.preset_id === id) + 1;
+const displayName = (preset) => preset.name.trim() || 'Unnamed preset';
+const draftKey = (presetId, slotId, parameterId) => `${presetId}:${slotId}:${parameterId}`;
+const isUser = (id) => id >= FIRST_USER_ID;
+
+function uiValue(slot, definition) {
+  const parameter = slot.parameters.find((p) => p.parameter_id === definition.parameter_id);
+  return parameter ? Number((parameter.value / definition.wire_multiplier).toFixed(4)) : null;
+}
+function slotDrafts(state) {
+  const prefix = `${state.current?.preset_id}:${ui.slotId}:`;
+  return [...drafts.values].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ id: Number(key.slice(prefix.length)), value, key }));
+}
+const draftCount = () => drafts.values.size + drafts.models.size;
+function clearDrafts() { drafts.values.clear(); drafts.models.clear(); }
+
+let noticeTimer;
+function notify(text, kind = 'info') {
+  clearTimeout(noticeTimer);
+  $('#notice').hidden = !text;
+  $('#notice').className = `notice ${kind}`;
+  document.body.classList.toggle('has-notice', !!text);
+  $('#notice-text').textContent = text ?? '';
+  if (kind === 'done') noticeTimer = setTimeout(() => notify(''), 4000);
+}
+
+/** Run one amp operation with the busy strip. Returns undefined on failure. */
+async function run(label, operation) {
+  if (panel.busy) return undefined;
+  notify('');
+  $('#busy-label').textContent = label;
+  try {
+    const result = await operation();
+    if (result?.message) notify(result.message, 'done');
+    return result ?? true;
+  } catch (error) {
+    notify(error.message, 'error');
+    return undefined;
+  } finally { render(); }
+}
+
+function ask(title, text, yes) {
+  $('#confirm-title').textContent = title;
+  $('#confirm-text').textContent = text;
+  $('#confirm-yes').textContent = yes;
+  const dialog = $('#confirm-dialog');
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((done) => { dialog.addEventListener('close', () => done(dialog.returnValue === 'yes'), { once: true }); });
+}
+
+// ---- Connection ----
+
+function startSession(transport, demo, stop) {
+  const link = new Link(transport);
+  session = { link, stop };
+  connecting = null;
+  ui.problem = null;
+  readings.tools.clear();
+  readings.volume = null;
+  drafts.tools.clear();
+  drafts.volume = null;
+  clearDrafts();
+  panel.attach(link, { demo, pickups: new PickupNotes(demo ? undefined : android.notes) });
+  void run('Reading your amp', () => panel.act('refresh'));
+  return link;
+}
+
+function endSession(reason, problem = null) {
+  connecting = null;
+  if (session) {
+    session.link.close(reason);
+    session.stop();
+    session = null;
+    const { demo } = panel.state;
+    if (panel.detach() && problem && !demo) {
+      problem = { ...problem, message: `${problem.message} Your unsaved changes may still be on the amp until another preset is loaded or it is turned off, but this app can no longer save them.` };
+    }
+    clearDrafts();
+  }
+  ui.problem = problem;
+  $$('dialog[open]').forEach((d) => d.close());
+  render();
+}
+
+function startDemo() {
+  const amp = new SimulatedAmp(effects, { latency: 90 });
+  const link = startSession(amp, true, () => amp.stop());
+  amp.deliver = (hex) => link.receive(hex);
+}
+
+function connect() {
+  if (!android.available) {
+    ui.problem = { message: 'Connecting needs the Android app. You can try the demo here.' };
+    render();
+    return;
+  }
+  ui.problem = null;
+  connecting = { text: 'Starting Bluetooth' };
+  notify('');
+  render();
+  android.connect();
+}
+
+// Called by the Android side. Every event is plain data.
+window.ampApp = {
+  event(event) {
+    switch (event.type) {
+      case 'progress': connecting = { text: event.text, devices: event.devices }; render(); break;
+      case 'ready': startSession(android.transport(event.mtu), false, () => {}); break;
+      case 'packet': session?.link.receive(event.hex); break;
+      case 'write': android.writeFinished(event); break;
+      case 'closed':
+        if (session && panel.state.demo) break; // a late answer about the real amp
+        // Tell the link first, so a change in progress is reported as uncertain.
+        endSession(event.message, event.quiet ? null : { message: event.message, fix: event.fix });
+        android.failPendingWrites();
+        break;
+      default:
+    }
+  },
+  /** Back gesture: true when something here was closed. */
+  back() {
+    const open = $$('dialog[open]').at(-1);
+    if (open) { open.close(); return true; }
+    if (connecting) { android.disconnect(); return true; }
+    if (session && ui.tab !== 'sound') { showTab('sound'); return true; }
+    return false;
+  },
+};
+
+// ---- Drawing ----
+
+function render() {
+  const state = snapshot();
+  const online = state.connected;
+  document.body.classList.toggle('offline', !online);
+  document.body.classList.toggle('is-demo', online && state.demo);
+  $('#status-dot').className = `dot${online ? state.demo ? ' demo' : ' on' : ''}`;
+  $('#status-label').textContent = online ? state.demo ? 'Demo amp' : 'Connected' : connecting ? 'Connecting' : 'Not connected';
+  $('#demo-bar').hidden = !(online && state.demo);
+  $('#view-connect').hidden = online;
+  for (const tab of ['sound', 'volume', 'practice']) $(`#view-${tab}`).hidden = !online || ui.tab !== tab;
+  $$('[data-tab]').forEach((b) => { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#busy').hidden = !state.busy;
+
+  // Redrawing replaces the focused control, so give focus back to its successor.
+  const focus = document.activeElement?.dataset?.focus;
+  if (!online) renderConnect();
+  else {
+    renderDock(state);
+    if (ui.tab === 'sound') renderSound(state);
+    if (ui.tab === 'volume') renderVolume();
+    if (ui.tab === 'practice') renderPractice();
+  }
+  if ($('#presets-dialog').open) renderPresets(state);
+  if (focus && document.activeElement === document.body) $(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+  applyBusy(state);
+}
+
+function applyBusy(state) {
+  $$('[data-request]').forEach((b) => { b.disabled = state.busy || b.dataset.off === 'true'; });
+  $$('[data-input]').forEach((i) => { i.disabled = state.busy || i.dataset.off === 'true'; });
+  document.body.setAttribute('aria-busy', String(state.busy));
+}
+
+function renderConnect() {
+  const busy = !!connecting;
+  $('#connect-title').textContent = busy ? connecting.devices ? 'Which amp is yours?' : 'Connecting' : 'Connect to your amp';
+  $('#connect-text').textContent = busy ? connecting.text : 'Control your BandBox Solo from this phone.';
+  $('#connect').hidden = busy;
+  $('#demo').hidden = busy;
+  $('#connect-cancel').hidden = !busy;
+  $('#connect-problem').hidden = !ui.problem || busy;
+  $('#connect-problem').textContent = ui.problem?.message ?? '';
+  const fix = !busy && ui.problem?.fix;
+  $('#connect-fix').hidden = !fix;
+  $('#connect-fix').textContent = fix === 'settings' ? 'Open app settings' : 'Turn on Bluetooth';
+  $('#connect-devices').hidden = !connecting?.devices;
+  $('#connect-devices').innerHTML = (connecting?.devices ?? []).map((d) => `<button class="device" data-device="${esc(d.id)}"><strong>${esc(d.name)}</strong><small>${esc(d.note)}</small></button>`).join('');
+}
+
+function renderDock(state) {
+  const preset = state.current;
+  $('#now-number').textContent = preset ? numberOf(state, preset.preset_id) || '' : '';
+  $('#now-name').textContent = preset ? displayName(preset) : 'Choose a preset';
+  const pending = draftCount();
+  const note = !preset ? `${plural(state.presets.length, 'preset')} on the amp`
+    : pending ? `${plural(pending, 'change')} not applied` : state.dirty ? 'Changes not saved' : state.editable ? 'Ready to edit' : 'Not loaded for editing';
+  $('#now-note').textContent = note;
+  $('#now-note').classList.toggle('warn', !!preset && (pending > 0 || state.dirty));
+  const save = $('#save');
+  save.hidden = !(state.dirty && state.editable);
+  save.textContent = isUser(preset?.preset_id) ? 'Save' : 'Save as';
+  $('#open-presets').disabled = !state.presets.length;
+  $('#tab-presets').disabled = !state.presets.length;
+  $('#previous').dataset.off = $('#next').dataset.off = String(state.presets.length < 2);
+}
+
+function pickupDrawing(choice) {
+  // Front view with the neck to the right, so the switch runs 1 to 5 from left to right.
+  const strings = [0, 1, 2, 3, 4, 5].map((n) => 51 + n * 9);
+  const coil = (name, x, tilt = 0) => `<g class="coil${choice?.on.includes(name) ? ' on' : ''}" transform="rotate(${tilt} ${x} 73.5)"><rect x="${x - 10}" y="40" width="20" height="67" rx="10"/>${strings.map((y) => `<circle cx="${x}" cy="${y}" r="2.4"/>`).join('')}</g>`;
+  const lever = 186 + ((choice?.position ?? 3) - 1) * 11;
+  return `<svg class="pickup-drawing" viewBox="24 6 330 166" aria-hidden="true"><path class="guard" d="M92 26C130 12 190 22 232 20C266 18 288 8 312 12C326 15 322 30 312 36L312 111C326 118 334 134 320 142C300 152 274 136 246 146C206 162 150 172 104 160C84 154 78 132 88 112Z"/><rect class="neck" x="312" y="42" width="60" height="63"/><path class="fret" d="M336 42v63"/><rect class="bridge" x="34" y="42" width="32" height="63" rx="4"/>${coil('bridge', 128, 10)}${coil('middle', 206)}${coil('neck', 284)}<path class="string" d="${strings.map((y) => `M50 ${y}H372`).join('')}"/><circle class="knob" cx="102" cy="138" r="9"/><circle class="knob" cx="128" cy="143" r="9"/><circle class="knob" cx="154" cy="141" r="9"/><path class="slot" d="M182 134H234"/>${choice ? `<circle class="lever" cx="${lever}" cy="134" r="6"/>` : ''}</svg>`;
+}
+
+function renderSound(state) {
+  const { current } = state;
+  let card = '';
+  if (state.uncertain) card = ['The app is not sure what the amp has now.', 'Read the amp', 'refresh'];
+  else if (!current && state.busy) card = '';
+  else if (!current) card = [state.presets.length ? 'The preset was changed on the amp.' : 'Nothing has been read from the amp yet.', 'Read the amp', 'refresh'];
+  else if (state.view === 'stale') card = ['Your last changes are shown, but they can no longer be edited or saved from here. Loading replaces them with the saved sound.', 'Load saved sound', 'load'];
+  else if (!state.editable) card = ['These are the saved settings. Load the preset to edit it. That replaces any unsaved changes on the amp.', 'Load to edit', 'load'];
+  $('#sound-state').innerHTML = card ? `<div class="card state-card"><p>${card[0]}</p><button class="button primary" data-request data-focus="state" data-do="${card[2]}">${card[1]}</button></div>` : '';
+
+  const listed = current && state.presets.some((p) => p.preset_id === current.preset_id);
+  const choice = PICKUPS.find((p) => listed && p.position === state.pickups[current.preset_id]);
+  $('#pickups').innerHTML = `<div class="pickup-top"><div><strong>${choice ? choice.name : 'Not chosen'}</strong><p>${choice ? `Set your guitar’s switch to position ${choice.position}` : 'Pick the switch position that suits this preset'}</p></div>${pickupDrawing(choice)}</div><div class="pickup-switch" role="group" aria-label="Pickup switch position">${PICKUPS.map((p) => `<button data-pickup="${p.position}" data-focus="pickup-${p.position}" aria-pressed="${p === choice}"${listed ? '' : ' disabled'}><strong>${p.position}</strong><span>${p.name}</span></button>`).join('')}</div><p class="fine">A reminder on this phone only. ${choice ? 'Tap the chosen position again to clear it.' : 'You still move the switch by hand.'}</p>`;
+
+  $('#chain').innerHTML = effects.catalog.slots.map((definition) => {
+    const slot = slotOf(state, definition.slot_id);
+    const model = slot && effects.models.get(modelIdOf(slot));
+    const on = slot?.bypass_raw === 0;
+    const label = !slot ? '' : on ? 'On' : slot.bypass_raw === UNKNOWN ? 'Not known' : 'Off';
+    return `<button class="block${on ? ' on' : ''}" data-slot="${definition.slot_id}" data-focus="slot-${definition.slot_id}" aria-pressed="${definition.slot_id === ui.slotId}"><span class="block-top"><strong>${BLOCKS[definition.key][0]}</strong><small>${label}</small></span><span class="block-name">${esc(slot ? model?.name ?? 'Unknown' : '')}</span></button>`;
+  }).join('');
+  renderEditor(state);
+}
+
+function renderEditor(state) {
+  const root = $('#editor');
+  const slot = slotOf(state);
+  root.hidden = !slot;
+  if (!slot) { root.innerHTML = ''; return; }
+  const key = effects.catalog.slots.find((s) => s.slot_id === ui.slotId).key;
+  const model = effects.models.get(modelIdOf(slot));
+  const off = String(!state.editable);
+  const on = slot.bypass_raw === 0;
+  const unknown = slot.bypass_raw === UNKNOWN;
+  const modelKey = `${state.current.preset_id}:${ui.slotId}`;
+  const modelDraft = drafts.models.get(modelKey);
+  const options = effects.catalog.models.filter((m) => m.slot_id === ui.slotId);
+  const parameters = (model?.parameters ?? []).filter((p) => uiValue(slot, p) !== null);
+  const changes = slotDrafts(state);
+
+  const settings = modelDraft ? `<p class="fine">The new model starts with its own settings, and the amp may leave the block off.</p>`
+    : parameters.map((p) => {
+      const label = esc(p.name ?? `Setting ${p.parameter_id + 1}`);
+      const value = drafts.values.get(draftKey(state.current.preset_id, ui.slotId, p.parameter_id)) ?? uiValue(slot, p);
+      const lock = String(!state.editable || unknown);
+      const shared = `data-input data-off="${lock}" data-parameter="${p.parameter_id}" min="${p.ui_min}" max="${p.ui_max}" step="${p.ui_step}" value="${value}"`;
+      return `<div class="parameter" data-card="${p.parameter_id}"><label for="number-${p.parameter_id}">${label}</label><input id="number-${p.parameter_id}" class="field number" type="number" inputmode="numeric" ${shared}><div class="slider-row"><button class="step" data-input data-off="${lock}" data-step="-1" data-for="${p.parameter_id}" aria-label="${label} down">−</button><input class="range" type="range" aria-label="${label}" ${shared}><button class="step" data-input data-off="${lock}" data-step="1" data-for="${p.parameter_id}" aria-label="${label} up">+</button></div></div>`;
+    }).join('') || `<p class="fine">${model?.parameters.length ? 'The amp has not sent settings for this model. Save, then load the preset again to see them.' : 'This block has no settings to adjust.'}</p>`;
+
+  root.innerHTML = `<div class="editor-head"><h3>${BLOCKS[key][1]}</h3><button id="power" class="switch" role="switch" aria-checked="${unknown ? 'mixed' : on}" data-focus="power" data-request data-off="${off}"><span>${unknown ? 'On or off?' : on ? 'On' : 'Off'}</span><i></i></button></div>
+    ${unknown ? '<p class="fine warn">The amp did not say whether this block is on. Tap the switch to turn it on.</p>' : ''}
+    <label for="model">Model</label><select id="model" class="field" data-input data-focus="model" data-off="${off}">${model ? '' : `<option value="">Unknown model</option>`}${options.map((m) => `<option value="${esc(m.model_id)}"${m.model_id === (modelDraft ?? model?.model_id) ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+    <div class="parameters">${settings}</div>
+    <div id="apply-bar" class="apply-bar"${modelDraft || changes.length ? '' : ' hidden'}><button id="undo" class="button" data-input>Undo</button><button id="apply" class="button primary" data-request data-focus="apply" data-off="${off}"></button></div>`;
+  updateApply(state);
+  $$('#editor .range').forEach(fill);
+}
+
+function updateApply(state) {
+  const changes = slotDrafts(state);
+  const model = drafts.models.get(`${state.current.preset_id}:${ui.slotId}`);
+  $('#apply-bar').hidden = !model && !changes.length;
+  $('#apply').textContent = model ? `Change to ${effects.models.get(model).name}` : changes.length === 1 ? 'Apply change' : `Apply ${changes.length} changes`;
+}
+
+const fill = (input) => input.style.setProperty('--fill', `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
+
+function renderVolume() {
+  const { input, level } = readings.volume ?? {};
+  const value = drafts.volume ?? level?.value;
+  const known = level && level.value <= MAX_VOLUME;
+  const off = String(!known);
+  const note = !readings.volume ? 'Not read yet' : !input.plugged ? 'Nothing is plugged into the amp' : input.input_type_name === 'mic' ? 'Microphone plugged in' : 'Guitar plugged in';
+  $('#volume').innerHTML = `<p class="volume-note">${note}</p><p class="volume-level"><output id="volume-value">${value ?? '–'}</output><small> of ${MAX_VOLUME}</small></p>
+    <div class="slider-row"><button class="step" data-input data-off="${off}" data-volume-step="-1" aria-label="Volume down">−</button><input id="volume-range" class="range" type="range" min="0" max="${MAX_VOLUME}" step="1" value="${value ?? 0}" data-input data-off="${off}" aria-label="Guitar volume"><button class="step" data-input data-off="${off}" data-volume-step="1" aria-label="Volume up">+</button></div>
+    <div class="row-actions"><button class="button" data-request data-focus="read-volume" data-do="readVolume">Read again</button><button id="set-volume" class="button primary" data-request data-focus="set-volume" data-do="setVolume" data-off="${drafts.volume === null}">Set volume</button></div>`;
+  fill($('#volume-range'));
+}
+
+function readingText(name) {
+  const reading = readings.tools.get(name);
+  if (!reading) return 'Not read yet';
+  if (reading.missing) return 'No reply from the amp';
+  if (typeof reading.value === 'boolean') return reading.value ? 'On' : 'Off';
+  if (name in { looper_recording_state: 1, looper_playback: 1 } || reading.name) return reading.name ? choiceName(reading.name) : `Unknown (${reading.value})`;
+  if (reading.unit === 'ms') return reading.value ? `${(reading.value / 1000).toFixed(1)} s` : 'Empty';
+  return `${reading.value}${reading.unit ? ` ${reading.unit === 'bpm' ? 'BPM' : reading.unit}` : ''}`;
+}
+
+function toolRow(name) {
+  const schema = settingSchema(name);
+  const reading = readings.tools.get(name);
+  const head = `<div class="tool-head"><label for="tool-${name}">${LABELS[name]}</label><span>${esc(readingText(name))}</span></div>`;
+  if (!schema) return `<div class="tool">${head}</div>`;
+  const button = (value, text) => `<button data-request data-set="${name}" data-value="${value}" data-focus="${name}-${value}" aria-pressed="${reading?.value === value}">${text}</button>`;
+  if (schema.type === 'boolean') return `<div class="tool">${head}<div class="segments" role="group" aria-label="${LABELS[name]}">${button(false, 'Off')}${button(true, 'On')}</div></div>`;
+  if (name === 'looper_playback') {
+    return `<div class="tool">${head}<div class="segments" role="group" aria-label="Playback">${[['play', 'Play'], ['pause', 'Pause'], ['resume', 'Resume'], ['stop', 'Stop']].map(([value, text]) => `<button data-request data-set="${name}" data-value="${value}" data-focus="${name}-${value}">${text}</button>`).join('')}</div></div>`;
+  }
+  const draft = drafts.tools.get(name);
+  const apply = `<button class="button" data-request data-apply="${name}" data-focus="apply-${name}" data-off="${draft === undefined}">Apply</button>`;
+  if (schema.type === 'choice') {
+    const value = draft ?? reading?.name;
+    const option = (v) => `<option value="${v}"${v === value ? ' selected' : ''}>${esc(choiceName(v))}</option>`;
+    const family = (v) => (v.startsWith('bass_') ? 'Bass' : v.startsWith('ukulele_') ? 'Ukulele' : 'Guitar');
+    const list = name === 'tuner_tuning'
+      ? ['Guitar', 'Bass', 'Ukulele'].map((f) => `<optgroup label="${f}">${schema.choices.filter((v) => family(v) === f).map(option).join('')}</optgroup>`).join('')
+      : schema.choices.map(option).join('');
+    return `<div class="tool">${head}<div class="tool-row"><select id="tool-${name}" class="field" data-input data-tool="${name}">${value ? '' : '<option value="">Choose</option>'}${list}</select>${apply}</div></div>`;
+  }
+  const value = draft ?? (reading?.missing ? '' : reading?.value ?? '');
+  return `<div class="tool">${head}<div class="tool-row"><button class="step" data-input data-tool-step="-1" data-for="${name}" aria-label="${LABELS[name]} down">−</button><input id="tool-${name}" class="field number" type="number" inputmode="decimal" min="${schema.min}" max="${schema.max}" step="${schema.step}" placeholder="${schema.min}–${schema.max}" value="${value}" data-input data-tool="${name}"><button class="step" data-input data-tool-step="1" data-for="${name}" aria-label="${LABELS[name]} up">+</button>${apply}</div></div>`;
+}
+
+function renderPractice() {
+  const { group } = ui;
+  $$('[data-group]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === group)));
+  const recorder = group !== 'looper' ? '' : `<div class="row-actions"><button class="button record" data-request data-focus="record" data-looper="start_recording"><i></i>Record new loop</button><button class="button" data-request data-focus="stop" data-looper="stop_recording">Stop recording</button></div><p class="fine">Recording needs an empty, stopped looper, with the drums and metronome off. It continues until you stop it.</p>`;
+  const bars = group !== 'looper' ? '' : `<div class="tool"><div class="tool-head"><span class="label">Loop length</span></div><div class="tool-row"><select id="bars" class="field" data-input aria-label="Bars">${METRONOME_BARS.map((n) => `<option value="${n}"${n === 4 ? ' selected' : ''}>${plural(n, 'bar')}</option>`).join('')}</select><select id="bars-mode" class="field" data-input aria-label="With"><option value="drum">with drums</option><option value="metronome">with metronome</option></select><button class="button" data-request data-focus="bars" data-looper="set_bars">Set</button></div><p class="fine">Start the drums or the metronome first. The looper must be empty. Drums need at least ${DRUM_BARS[0]} bars.</p></div>`;
+  $('#practice').innerHTML = `<p class="about-tool">${TOOLS[group].about}</p>${recorder}${TOOLS[group].controls.map(toolRow).join('')}${bars}<button class="button wide" data-request data-focus="read-group" data-do="readGroup">Read these settings again</button>`;
+}
+
+function renderPresets(state) {
+  $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === ui.filter)));
+  const query = $('#search').value.trim().toLowerCase();
+  const items = state.presets.map((p, i) => ({ ...p, number: i + 1 }))
+    .filter((p) => (ui.filter === 'all' || isUser(p.preset_id)) && `${p.number} ${p.name}`.toLowerCase().includes(query));
+  $('#presets-title').textContent = `Presets (${state.presets.length})`;
+  const row = (p) => {
+    const pickup = PICKUPS.find((x) => x.position === state.pickups[p.preset_id]);
+    const playing = p.preset_id === state.current?.preset_id;
+    return `<button class="preset" data-preset="${p.preset_id}"${playing ? ' aria-current="true"' : ''}><span class="preset-number">${p.number}</span><span class="preset-text"><strong>${esc(displayName(p))}</strong>${pickup ? `<small>${pickup.name} pickup</small>` : ''}</span>${playing ? '<small class="playing">On the amp</small>' : ''}</button>`;
+  };
+  const part = (title, list) => (list.length ? `<h3>${title}</h3>${list.map(row).join('')}` : '');
+  $('#preset-list').innerHTML = items.length
+    ? part('Factory', items.filter((p) => !isUser(p.preset_id))) + part('My presets', items.filter((p) => isUser(p.preset_id)))
+    : `<p class="fine">${query ? 'No presets match your search.' : 'You have no presets of your own yet.'}</p>`;
+}
+
+// ---- Actions ----
+
+function showTab(tab) {
+  ui.tab = tab;
+  render();
+  $('#main').scrollTop = 0;
+  if (tab === 'volume' && !readings.volume) void readVolume();
+  if (tab === 'practice') void readGroup(false);
+}
+
+function openPresets() {
+  $('#search').value = '';
+  $('#presets-dialog').showModal();
+  renderPresets(snapshot());
+  // Open the list at the preset that is playing, not in the search box.
+  const row = $('.preset[aria-current]') ?? $('.preset');
+  row?.focus({ preventScroll: true });
+  row?.scrollIntoView({ block: 'center' });
+}
+
+async function load(presetId) {
+  const state = snapshot();
+  const pending = draftCount();
+  if (state.dirty || pending) {
+    const what = state.dirty ? 'The changes you made to this sound are not saved.' : `${plural(pending, 'change')} not applied yet.`;
+    if (!await ask('Lose your changes?', `${what} Loading a preset replaces them.`, 'Load anyway')) return;
+  }
+  $('#presets-dialog').close();
+  if (await run('Loading preset', () => panel.act('load', presetId))) clearDrafts();
+  render();
+  $('#main').scrollTop = 0;
+}
+
+function step(direction) {
+  const { presets, current } = snapshot();
+  const list = ui.filter === 'user' && presets.some((p) => isUser(p.preset_id)) ? presets.filter((p) => isUser(p.preset_id)) : presets;
+  const at = list.findIndex((p) => p.preset_id === current?.preset_id);
+  const next = at < 0 ? 0 : (at + direction + list.length) % list.length;
+  if (list[next]) void load(list[next].preset_id);
+}
+
+function openName(kind) {
+  const { current } = snapshot();
+  const rename = kind === 'rename';
+  $('#name-dialog').dataset.kind = kind;
+  $('#name-title').textContent = rename ? 'Rename preset' : 'Save as new preset';
+  $('#name-text').textContent = rename ? 'The sound stays the same.' : `Saves the sound you hear now. The original stays as it was.${draftCount() ? ' Changes you have not applied are not included.' : ''}`;
+  $('#name-input').value = rename ? current.name.trim() : '';
+  $('#name-error').textContent = '';
+  $('#name-submit').textContent = rename ? 'Rename' : 'Save';
+  $('#name-dialog').showModal();
+  $('#name-input').focus();
+}
+
+async function submitName() {
+  const name = $('#name-input').value.trim();
+  if (!name) { $('#name-error').textContent = 'Type a name first.'; $('#name-input').focus(); return; }
+  const { current } = snapshot();
+  $('#name-dialog').close();
+  if ($('#name-dialog').dataset.kind === 'rename') {
+    await run('Renaming', () => panel.act('rename', current.preset_id, name));
+  } else if (await run('Saving new preset', () => panel.act('saveAs', current.preset_id, name, current.genre < 255 ? current.genre : 0))) {
+    clearDrafts();
+    render();
+  }
+}
+
+async function save() {
+  const { current } = snapshot();
+  if (!isUser(current.preset_id)) { openName('saveAs'); return; }
+  const left = draftCount();
+  await run('Saving', async () => {
+    await panel.act('save', current.preset_id);
+    return { message: left ? `Saved. ${plural(left, 'change')} not applied yet.` : 'Saved on the amp' };
+  });
+}
+
+async function applyEdits() {
+  const state = snapshot();
+  const { preset_id } = state.current;
+  const slotId = ui.slotId;
+  const modelKey = `${preset_id}:${slotId}`;
+  const modelId = drafts.models.get(modelKey);
+  if (modelId) {
+    await run('Changing model', async () => {
+      const { slot } = await panel.act('setModel', preset_id, slotId, modelId);
+      drafts.models.delete(modelKey);
+      for (const { key } of slotDrafts(state)) drafts.values.delete(key);
+      return { message: slot.bypass_raw === 0 ? 'Model changed' : slot.bypass_raw === 1 ? 'Model changed. The amp left this block off.' : 'Model changed' };
+    });
+    return;
+  }
+  const changes = slotDrafts(state);
+  await run(changes.length === 1 ? 'Applying change' : 'Applying changes', async () => {
+    for (const [index, { id, value, key }] of changes.entries()) {
+      try { await panel.act('setParameter', preset_id, slotId, id, value); } catch (error) {
+        if (index) error.message = `${index} of ${changes.length} changes applied, then: ${error.message}`;
+        throw error;
+      }
+      drafts.values.delete(key);
+    }
+    return { message: 'Applied' };
+  });
+}
+
+async function readVolume() {
+  const result = await run('Reading volume', () => panel.act('readVolume'));
+  if (result) { readings.volume = result; drafts.volume = null; }
+  render();
+}
+
+async function setVolume() {
+  const result = await run('Setting volume', () => panel.act('setVolume', drafts.volume));
+  if (result) { readings.volume = result; drafts.volume = null; notify(`Volume is ${result.level.value}`, 'done'); }
+  render();
+}
+
+/** Read each setting in the open tool. Stops if the amp is not answering. */
+async function readGroup(again) {
+  const names = TOOLS[ui.group].controls;
+  const wanted = again ? names : names.filter((n) => !readings.tools.has(n));
+  if (!wanted.length) return;
+  await run('Reading settings', async () => {
+    let missed = 0;
+    for (const name of wanted) {
+      try { readings.tools.set(name, await panel.act('readTool', name)); missed = 0; } catch (error) {
+        if (!panel.state.connected) throw error;
+        readings.tools.set(name, { missing: true });
+        missed += 1;
+        if (missed === 2) throw new Error('The amp is not answering these settings. Try reading them again.');
+      }
+    }
+  });
+}
+
+async function setTool(name, value) {
+  const result = await run('Setting', () => panel.act('setTool', name, value));
+  if (result) {
+    readings.tools.set(name, result);
+    drafts.tools.delete(name);
+    notify(`${LABELS[name]}: ${readingText(name)}`, 'done');
+  }
+  render();
+}
+
+async function looper(action) {
+  const labels = { start_recording: 'Checking the looper', stop_recording: 'Stopping', set_bars: 'Checking the looper' };
+  const bars = action === 'set_bars' ? [Number($('#bars').value), $('#bars-mode').value] : [];
+  const result = await run(labels[action], () => panel.act('looper', action, ...bars));
+  if (!result) return;
+  if (action === 'set_bars') { readings.tools.set('looper_bars', { value: result.value }); notify(`Loop length: ${plural(result.value, 'bar')}`, 'done'); }
+  else if (action === 'start_recording') { readings.tools.set('looper_recording_state', { value: 1, name: 'start_first' }); notify('Recording. Tap Stop recording when you are done.', 'info'); }
+  else {
+    ['looper_recorded_length', 'looper_layer_count', 'looper_playback'].forEach((n) => readings.tools.delete(n));
+    readings.tools.set('looper_recording_state', { value: 0, name: 'stop' });
+    await readGroup(false);
+    notify(result.length_ms ? `Recording stopped. The loop is ${(result.length_ms / 1000).toFixed(1)} s long.` : 'Recording stopped, but the amp did not report a loop.', 'done');
+  }
+  render();
+}
+
+function setValueDraft(parameterId, value) {
+  const state = snapshot();
+  const slot = slotOf(state);
+  const definition = effects.models.get(modelIdOf(slot)).parameters.find((p) => p.parameter_id === parameterId);
+  const clean = Math.min(definition.ui_max, Math.max(definition.ui_min, Math.round(value)));
+  const key = draftKey(state.current.preset_id, ui.slotId, parameterId);
+  if (clean === uiValue(slot, definition)) drafts.values.delete(key); else drafts.values.set(key, clean);
+  updateApply(state);
+  renderDock(state);
+  applyBusy(state);
+  return clean;
+}
+
+function setVolumeDraft(value) {
+  const clean = Math.min(MAX_VOLUME, Math.max(0, value));
+  drafts.volume = clean === readings.volume.level.value ? null : clean;
+  $('#volume-value').textContent = clean;
+  $('#volume-range').value = clean;
+  fill($('#volume-range'));
+  $('#set-volume').dataset.off = String(drafts.volume === null);
+  applyBusy(snapshot());
+}
+
+function setToolDraft(name, input) {
+  if (input.value === '' || !input.checkValidity()) drafts.tools.delete(name);
+  else drafts.tools.set(name, input.tagName === 'SELECT' ? input.value : Number(input.value));
+  $(`[data-apply="${name}"]`).dataset.off = String(!drafts.tools.has(name));
+  applyBusy(snapshot());
+}
+
+const DO = {
+  refresh: () => run('Reading your amp', () => panel.act('refresh')),
+  load: () => load(snapshot().current.preset_id),
+  readVolume, setVolume, readGroup: () => readGroup(true),
+};
+
+const BUTTONS = {
+  'menu-button': () => {
+    const state = snapshot();
+    $$('#menu-dialog [data-request], #menu-disconnect').forEach((b) => { b.hidden = !state.connected; });
+    $('#menu-reload').dataset.off = String(!state.current);
+    $('#menu-save-as').dataset.off = String(!state.editable);
+    $('#menu-rename').dataset.off = String(!state.current || !isUser(state.current.preset_id));
+    applyBusy(state);
+    $('#menu-dialog').showModal();
+  },
+  'menu-read': () => DO.refresh(),
+  'menu-reload': () => DO.load(),
+  'menu-save-as': () => openName('saveAs'),
+  'menu-rename': () => openName('rename'),
+  'menu-disconnect': async () => {
+    if (panel.state.dirty && !await ask('Disconnect now?', 'Changes that are not saved can no longer be saved from this app after you disconnect.', 'Disconnect')) return;
+    leave();
+  },
+  'menu-about': async () => {
+    $('#version').textContent = android.version;
+    $('#about-dialog').showModal();
+    if (!$('#licences').textContent) $('#licences').textContent = await (await fetch('licences.txt')).text();
+  },
+  'notice-close': () => notify(''),
+  connect, demo: startDemo, 'exit-demo': () => endSession('demo ended'), 'connect-cancel': () => android.disconnect(),
+  'connect-fix': () => android.fix(ui.problem.fix),
+  'tab-presets': openPresets, 'open-presets': openPresets, previous: () => step(-1), next: () => step(1), save,
+  power: () => { const s = snapshot(); const slot = slotOf(s); return run('Switching block', async () => { await panel.act('setActive', s.current.preset_id, slot.slot_id, slot.bypass_raw !== 0); }); },
+  apply: applyEdits,
+  undo: () => { const s = snapshot(); drafts.models.delete(`${s.current.preset_id}:${ui.slotId}`); slotDrafts(s).forEach(({ key }) => drafts.values.delete(key)); render(); },
+  'confirm-yes': () => $('#confirm-dialog').close('yes'),
+};
+
+function leave() {
+  const { demo } = panel.state;
+  endSession('disconnected');
+  if (!demo) android.disconnect();
+}
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+  const d = button.dataset;
+  if (button.classList.contains('menu-item')) $('#menu-dialog').close();
+  if (d.close !== undefined) button.closest('dialog').close();
+  else if (BUTTONS[button.id]) void BUTTONS[button.id]();
+  else if (d.do) void DO[d.do]();
+  else if (d.tab) showTab(d.tab);
+  else if (d.device) android.choose(d.device);
+  else if (d.preset) void load(Number(d.preset));
+  else if (d.filter) { ui.filter = d.filter; renderPresets(snapshot()); }
+  else if (d.group) { ui.group = d.group; render(); void readGroup(false); }
+  else if (d.slot) { ui.slotId = Number(d.slot); render(); $('#editor').scrollIntoView({ block: 'nearest' }); }
+  else if (d.pickup) {
+    const { current, pickups } = snapshot();
+    const position = Number(d.pickup);
+    try { panel.setPickup(current.preset_id, pickups[current.preset_id] === position ? null : position); } catch (error) { notify(error.message, 'error'); }
+  } else if (d.step) {
+    const card = button.closest('.parameter');
+    const clean = setValueDraft(Number(d.for), Number(card.querySelector('.range').value) + Number(d.step));
+    card.querySelectorAll('[data-parameter]').forEach((i) => { i.value = clean; });
+    fill(card.querySelector('.range'));
+  } else if (d.volumeStep) setVolumeDraft(Number($('#volume-range').value) + Number(d.volumeStep));
+  else if (d.toolStep) {
+    const input = $(`#tool-${d.for}`);
+    if (input.value === '') input.value = input.min; else if (Number(d.toolStep) > 0) input.stepUp(); else input.stepDown();
+    setToolDraft(d.for, input);
+  } else if (d.set) void setTool(d.set, d.value === 'true' ? true : d.value === 'false' ? false : d.value);
+  else if (d.apply) void setTool(d.apply, drafts.tools.get(d.apply));
+  else if (d.looper) void looper(d.looper);
+});
+
+document.addEventListener('input', (event) => {
+  const input = event.target;
+  if (input.id === 'search') renderPresets(snapshot());
+  else if (input.id === 'volume-range') setVolumeDraft(Number(input.value));
+  else if (input.dataset.tool) setToolDraft(input.dataset.tool, input);
+  else if (input.dataset.parameter && input.value !== '') {
+    const clean = setValueDraft(Number(input.dataset.parameter), Number(input.value));
+    // Leave the text field alone while typing: "1" may become "100".
+    input.closest('.parameter').querySelectorAll('[data-parameter]').forEach((i) => { if (i !== input) i.value = clean; });
+    fill(input.closest('.parameter').querySelector('.range'));
+  }
+});
+
+document.addEventListener('change', (event) => {
+  const input = event.target;
+  if (input.id === 'model' && input.value) {
+    const { current } = snapshot();
+    const key = `${current.preset_id}:${ui.slotId}`;
+    if (input.value === modelIdOf(slotOf(snapshot()))) drafts.models.delete(key); else drafts.models.set(key, input.value);
+    render();
+  } else if (input.dataset.parameter) {
+    input.value = input.closest('.parameter').querySelector('.range').value;
+  }
+});
+
+$('#name-form').addEventListener('submit', (event) => { event.preventDefault(); void submitName(); });
+// Tapping outside a dialog closes it.
+$$('dialog').forEach((dialog) => dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); }));
+
+async function start() {
+  effects = new Effects(await (await fetch('core/effect_catalog.json')).json());
+  panel = new Panel(effects, new PickupNotes());
+  panel.onChange = render;
+  panel.onNotice = (text) => notify(text, 'error');
+  render();
+}
+void start();
