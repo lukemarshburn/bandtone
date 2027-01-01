@@ -2,6 +2,7 @@
 import { icon } from './icons.js';
 
 export { icon };
+export const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 export const $ = (selector) => document.querySelector(selector);
 export const $$ = (selector) => [...document.querySelectorAll(selector)];
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

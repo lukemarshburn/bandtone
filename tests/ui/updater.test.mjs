@@ -136,6 +136,65 @@ test('looper recording holds back the note and the install', async () => {
   assert.deepEqual(await calls(), []);
 });
 
+/** The note must stay away for longer than the quiet time. */
+const staysAway = async (why) => { await give(); await sleep(2600); assert.equal(await note(), '', why); };
+/** Ask for the install the way Android's settings screen does on return: even with a dialog open. */
+const goOn = async () => { await give({ phase: 'permission' }); await give({ phase: 'ready', goOn: true }); return page.js("document.querySelector('#about-updates .update-panel').textContent"); };
+const openSong = async () => { await page.tap('[data-tab="songs"]'); await page.tap('#song-search'); await page.type('purple rain'); await page.idle(); await page.tap('#song-list .song'); };
+
+test('a tone that is being tried holds back the note and the install', async () => {
+  await start();
+  await demo();
+  await openSong();
+  await page.js("document.querySelector('[data-songs=\"try\"]').click()");
+  await page.until("document.querySelector('#try-progress')?.value > 10");
+  await staysAway('not while a tone is sent');
+  await page.idle();
+  assert.match(await page.text('#tone-actions'), /not saved yet/);
+  await sleep(2600);
+  assert.equal(await note(), '', 'not with a tone that was not kept');
+  assert.match(await goOn(), /You have unsaved changes/);
+  assert.deepEqual(await calls(), []);
+  await page.tap('[data-songs="back"]');
+  await give();
+  await noteShown();
+  assert.match(await goOn(), /is ready/);
+  assert.deepEqual(await calls(), ['install']);
+});
+
+test('play mode is never interrupted', async () => {
+  await start();
+  await demo();
+  await page.tap('[data-tab="setlists"]');
+  await page.tap('[data-lists="new"]');
+  await page.type('Friday');
+  assert.match(await goOn(), /You have unsaved changes/, 'a name that is being typed');
+  await page.tap('#name-submit');
+  await page.tap('[data-lists="add"]');
+  for (const id of [52, 53]) await page.tap(`#picker-list [data-id="${id}"]`);
+  await page.tap('#picker-dialog [data-close]');
+  await page.tap('.entry .song');
+  await calls();
+  await goOn();
+  assert.deepEqual(await calls(), ['install'], 'an open dialog without changes is no reason to wait');
+  await page.set('#entry-note', 'capo 2');
+  assert.match(await goOn(), /You have unsaved changes/, 'a note that is not saved');
+  await page.tap('#entry-dialog [data-close]');
+  await page.tap('[data-lists="play"]');
+  await page.tap('#stage-next');
+  await staysAway('not in play mode');
+  assert.match(await goOn(), /Play mode is open/);
+  assert.deepEqual(await calls(), []);
+  await page.tap('#stage-dialog [data-close]');
+  await give();
+  await noteShown();
+  await page.tap('[data-tab="songs"]');
+  await page.tap('[data-songs="import"]');
+  await page.set('#import-text', 'pasted');
+  assert.match(await goOn(), /You have unsaved changes/, 'a pasted message');
+  assert.deepEqual(await page.problems(), []);
+});
+
 test('unsaved changes block the install until saved or discarded', async () => {
   await start();
   await demo();

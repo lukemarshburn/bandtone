@@ -4,7 +4,7 @@ This app is an unofficial, independent project. It is not affiliated with or end
 
 ## BandBox Studio for macOS
 
-This app is an Android port of [BandBox Studio](https://github.com/opethlike/bandbox-studio) by opethlike and contributors, used under the MIT licence in [LICENSE](LICENSE). The protocol code, effect catalogue, safety rules, layout ideas and pickup drawing come from that project. The code was rewritten in JavaScript and Java.
+This app is an Android port of [BandBox Studio](https://github.com/opethlike/bandbox-studio) by opethlike and contributors, used under the MIT licence in [LICENSE](LICENSE). The protocol code, effect catalogue, safety rules and layout ideas come from that project. The code was rewritten in JavaScript and Java.
 
 ## Guitar Tone Dataset
 
@@ -13,6 +13,22 @@ The song tones are adapted from the [Guitar Tone Dataset](https://github.com/Per
 Changes: amp settings, gear notes, effects and pickups were converted automatically into settings for the BandBox Solo; gear texts were shortened; confidence values and long notes were left out; entries were grouped into songs. [How it works](docs/tone-conversion.md). GuitarToneAdapt does not endorse this app. The adapted entries in `app/assets/www/tones/library.json` are available under the same licence.
 
 Song and artist names only say which tone is which. The app contains no recordings, lyrics, tablature or artwork.
+
+## Instrument Sans
+
+The typeface is [Instrument Sans](https://github.com/Instrument/instrument-sans), copyright 2022 The Instrument Sans Project Authors, under the SIL Open Font License 1.1. Two subsets are bundled in `app/assets/www/fonts`. The full licence is in [licences.txt](app/assets/www/licences.txt), which the app shows under About.
+
+## Lucide
+
+The line icons in `app/assets/www/icons.js` come from [Lucide](https://lucide.dev) 1.98.0, under the ISC licence, with parts from Feather under the MIT licence. Both texts are in [licences.txt](app/assets/www/licences.txt).
+
+## unslop
+
+The screens were designed with the process of [unslop](https://heydamir.design/unslop) by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its colour and type values were adapted.
+
+## Drawings
+
+The S-style guitar and the logo, a five-way pickup switch, are original drawings made for this app.
 
 ## Everything else
 

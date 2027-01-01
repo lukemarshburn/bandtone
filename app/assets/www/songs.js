@@ -62,7 +62,7 @@ export function createSongs(app) {
     const artist = browse.artist && library.byArtist().find((a) => a.key === browse.artist);
     const before = pageHead(artist ? artist.name : browse.genre ?? 'Artists');
     if (artist || browse.genre) return { before, items: artist ? artist.songs : library.inGenre(browse.genre), draw: (s) => row(s, state) };
-    return { before, items: library.byArtist(), draw: (a) => `<button class="song" data-artist="${esc(a.key)}"><span class="song-text"><strong>${esc(a.name)}</strong></span><span class="count">${a.songs.length}</span></button>` };
+    return { before, items: library.byArtist(), draw: (a) => `<button class="song" data-artist="${esc(a.key)}" data-focus="artist-${esc(a.key)}"><span class="song-text"><strong>${esc(a.name)}</strong></span><span class="count">${a.songs.length}</span></button>` };
   }
 
   const listHtml = ({ before = '', items, draw, after = '', empty = '' }) => (items.length ? `${before}<div class="songs" data-long>${items.slice(0, ui.shown).map(draw).join('')}</div>${ui.shown < items.length ? '' : after}` : empty);
@@ -434,7 +434,7 @@ export function createSongs(app) {
     resume: () => setlists.resume(),
     click(button) {
       const d = button.dataset;
-      if (d.lists) setlists.click(d);
+      if (d.lists) setlists.click(d, button);
       else if (d.songs) void DO[d.songs]();
       else if (d.song) open(d.song);
       else if (d.tone) { ui.id = d.tone; app.render(); }

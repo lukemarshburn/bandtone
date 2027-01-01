@@ -65,6 +65,8 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     await shot(`${size}-songs-tone`);
     for (const d of [1, 2]) await page.tap(`#tone-details details:nth-of-type(${d}) summary`).catch(() => {});
     await check('details');
+    await page.js("document.querySelector('main').scrollTop = 420");
+    await shot(`${size}-songs-details`);
     await tone(2);
     // Look at the screen while the tone is being sent.
     await page.js("document.querySelector('[data-songs=\"try\"]').click()");
@@ -89,6 +91,7 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     await shot(`${size}-songs-start`);
     await page.tap('[data-artists]');
     await check('artists');
+    await shot(`${size}-songs-artists`);
     assert.ok(await count('#song-list .song') <= 80, 'a long list starts with its first rows');
     await scrollTo('[data-artist="metallica"]');
     await page.tap('[data-artist="metallica"]');
@@ -99,6 +102,7 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     await openTab();
     await page.tap('[data-songs="import"]');
     await check('import');
+    await shot(`${size}-songs-import`);
   });
 
   test(`setlists and play mode fit at ${size}`, async () => {
@@ -157,6 +161,30 @@ test('larger system text still fits', async () => {
   await shot('large-text-songs');
   await page.js('window.ampApp.back()');
   assert.deepEqual(await wide(), []);
+});
+
+test('Android’s largest font size on a small phone', async () => {
+  await page.size(360, 740);
+  await page.js("document.documentElement.style.webkitTextSizeAdjust = '200%'; window.dispatchEvent(new Event('resize'))");
+  const fits = async (where) => { await check(where); await shot(`largest-text-${where}`); };
+  await fits('connect');
+  await demo();
+  await fits('songs');
+  await openSong('purple rain');
+  await fits('tone');
+  await page.tap('[data-songs="try"]');
+  await closeNotice();
+  await fits('tried');
+  await makeSet();
+  await fits('setlist');
+  await page.tap('[data-tab="sound"]');
+  await choosePickup(4);
+  await fits('sound');
+  for (const tab of ['practice', 'volume']) { await page.tap(`[data-tab="${tab}"]`); await fits(tab); }
+  await page.tap('[data-tab="setlists"]');
+  await page.tap('[data-lists="play"]');
+  await stageTap('#stage-next');
+  await fits('play');
 });
 
 test('search while typing, choose a part, and the label explains itself', async () => {
@@ -388,7 +416,7 @@ test('play mode: double taps, jumping, attention, and the last place', async () 
   assert.match(await page.text('#confirm-dialog'), /not saved/, 'asked before play mode');
   await page.tap('#confirm-yes');
   await page.js("(() => { const b = document.querySelector('#stage-next'); b.click(); b.click(); b.click(); })()");
-  assert.match(await page.text('#stage-status'), /Loading Neck Blues/);
+  assert.match(await page.text('#stage-status'), /Switching to Neck Blues/);
   assert.match(await page.text('#stage-now'), /Ready/, 'not current before the amp confirms');
   await page.until("!document.querySelector('#stage-status.pending')");
   await page.idle();

@@ -20,6 +20,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -65,7 +66,7 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
     private static final int MAX_FILE = 64 * 1024;
     private static final Set<String> NOTES = Set.of("songs", "kept", "setlists");
     private static final Map<String, String> TYPES = Map.of("html", "text/html", "js", "text/javascript",
-            "css", "text/css", "json", "application/json", "txt", "text/plain");
+            "css", "text/css", "json", "application/json", "txt", "text/plain", "woff2", "font/woff2");
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
@@ -252,7 +253,7 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
             String url = request.getUrl().toString();
             String path = url.startsWith(ORIGIN) ? url.substring(ORIGIN.length()) : "";
             String type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
-            if (type != null && path.matches("[a-z_]+(/[a-z_]+)?\\.[a-z]+")) {
+            if (type != null && path.matches("[a-z_]+(/[a-z_]+)?\\.[a-z0-9]+")) {
                 try {
                     return new WebResourceResponse(type, "utf-8", 200, "OK",
                             Map.of("Cache-Control", "no-store", "X-Content-Type-Options", "nosniff"),
@@ -389,6 +390,14 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
         @JavascriptInterface
         public void keepAwake(boolean on) {
             run(() -> MainActivity.this.keepAwake(on));
+        }
+
+        /** Needs no permission, and Android skips it if the user has turned touch feedback off. */
+        @JavascriptInterface
+        public void haptic(String kind) {
+            int signal = "confirm".equals(kind) ? HapticFeedbackConstants.CONFIRM
+                    : "reject".equals(kind) ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.KEYBOARD_TAP;
+            run(() -> owner.performHapticFeedback(signal));
         }
 
         @JavascriptInterface

@@ -45,6 +45,10 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     await page.tap('#notice-close');
     await page.js("document.querySelector('main').scrollTop = 0");
     await shot(`${size}-2-sound`);
+    await choosePickup(2);
+    await check('pickup chooser');
+    await shot(`${size}-2-pickups`);
+    await page.tap('.pickup-top');
     for (const slot of [0, 1, 2, 3, 4, 5, 6, 7]) { await page.tap(`[data-slot="${slot}"]`); await check(`block ${slot}`); }
     await page.tap('[data-slot="3"]');
     await page.tap('.parameter .step[data-step="1"]');

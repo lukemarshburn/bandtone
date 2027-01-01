@@ -1,22 +1,6 @@
 /* BandTone tokens. Graphite neutrals, one amber pilot light, one type family.
 
-   Old variable     New token          Note
-   --bg             --bg               was green-black #181a19, now neutral
-   --panel          --surface          fewer panels: use only for things that group controls
-   --raised         --raised           pressed rows, secondary buttons, sheets
-   --line           --line             hairline, 9% text; never the only sign of a control
-   #4a534b borders  --control          field outlines, slider tracks, switch off: 3:1
-   --text           --text
-   --soft           --soft             plus --muted for meta and "Off"
-   --orange         --accent           primary action and current selection only
-   --orange-deep    --selected         neutral now, the amber sits in the text or bar
-   --orange-line    --accent           (drop the tinted outline)
-   --on-orange      --on-accent
-   --green          --good             status only, with words beside it
-   --demo           --demo
-   --gap            --space-4
-
-   Contrast (WCAG 2, measured by contrast.py; text needs 4.5, controls 3):
+   Contrast against each surface (WCAG 2; text needs 4.5, controls 3):
    text       bg 15.6  surface 14.6  raised 12.8  selected 12.1   (needs 4.5)
    soft       bg 8.3  surface 7.8  raised 6.8  selected 6.5   (needs 4.5)
    muted      bg 5.8  surface 5.4  raised 4.8  selected 4.5   (needs 4.5)

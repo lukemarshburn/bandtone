@@ -12,6 +12,7 @@ import { FIRST_USER_ID } from './core/presets.js';
 import { SimulatedAmp } from './core/sim.js';
 import { guitar } from './guitar.js';
 import { mark } from './logo.js';
+import { isOff, tick } from './press.js';
 import { createSongs } from './songs.js';
 import { startUpdates } from './update.js';
 import { $, $$, dots, esc, fillField, icon, plural, put, typed, where } from './view.js';
@@ -41,6 +42,18 @@ const CHOICE_NAMES = { rnb: 'R&B', dadgad: 'DADGAD', drop_c_sharp: 'Drop C#', dr
   start_second: 'Recording', start_third: 'Recording', stop: 'Stopped', play: 'Playing', pause: 'Paused', resume: 'Playing' };
 const choiceName = (value) => CHOICE_NAMES[value] ?? value.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase())
   .replace(/\b(open|drop) ([a-g])$/i, (_, word, note) => `${word} ${note.toUpperCase()}`);
+
+/**
+ * Android's font size setting enlarges all text. Content grows with it in full;
+ * labels in fixed places, such as the tabs, grow by a fifth at most (--fixed).
+ */
+function measureText() {
+  const scale = $('#text-probe').offsetHeight / 100 || 1;
+  document.documentElement.style.setProperty('--fixed', String(Math.min(1, 1.2 / scale)));
+  document.body.classList.toggle('big-text', scale > 1.35);
+}
+measureText();
+window.addEventListener('resize', measureText);
 
 let effects;
 let panel;
@@ -232,6 +245,8 @@ function render() {
 function applyBusy(state) {
   $$('[data-request]').forEach((b) => { b.disabled = state.busy || b.dataset.off === 'true'; });
   $$('[data-input]').forEach((i) => { i.disabled = state.busy || i.dataset.off === 'true'; });
+  // These stay focusable, and a tap on them is ignored while the amp is busy.
+  $$('[data-waits]').forEach((b) => b.setAttribute('aria-disabled', String(state.busy)));
   document.body.setAttribute('aria-busy', String(state.busy));
 }
 
@@ -404,12 +419,13 @@ function renderPresets(state) {
   const row = (p) => {
     const pickup = PICKUPS.find((x) => x.position === state.pickups[p.preset_id]);
     const playing = p.preset_id === state.current?.preset_id;
-    return `<button class="preset" data-preset="${p.preset_id}"${playing ? ' aria-current="true"' : ''}><span class="preset-number">${p.number}</span><span class="preset-text"><strong>${esc(displayName(p))}</strong>${pickup ? `<small>${pickup.name} pickup</small>` : ''}</span>${playing ? '<small class="playing-now">On the amp</small>' : ''}${where(pickup?.position)}</button>`;
+    return `<button class="preset" data-waits data-focus="preset-${p.preset_id}" data-preset="${p.preset_id}"${playing ? ' aria-current="true"' : ''}><span class="preset-number">${p.number}</span><span class="preset-text"><strong>${esc(displayName(p))}</strong>${pickup ? `<small>${pickup.name} pickup</small>` : ''}</span>${playing ? '<small class="playing-now">On the amp</small>' : ''}${where(pickup?.position)}</button>`;
   };
   const part = (title, list) => (list.length ? `<h3>${title}</h3>${list.map(row).join('')}` : '');
   $('#preset-list').innerHTML = items.length
     ? part('Factory', items.filter((p) => !isUser(p.preset_id))) + part('My presets', items.filter((p) => isUser(p.preset_id)))
     : `<p class="fine">${query ? 'No presets match your search.' : 'You have no presets of your own yet.'}</p>`;
+  applyBusy(state);
 }
 
 // ---- Actions ----
@@ -666,8 +682,10 @@ function leave() {
 
 document.addEventListener('click', (event) => {
   const button = event.target.closest('button');
-  if (!button || button.disabled) return;
+  if (!button) { if (event.target.closest('summary')) tick(); return; }
+  if (isOff(button)) return;
   const d = button.dataset;
+  if (d.lists !== 'go') tick(); // play mode decides for itself whether it takes a tap
   if (button.classList.contains('menu-item')) $('#menu-dialog').close();
   if (d.close !== undefined) button.closest('dialog').close();
   else if (BUTTONS[button.id]) void BUTTONS[button.id]();

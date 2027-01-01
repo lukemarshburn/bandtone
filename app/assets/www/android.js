@@ -21,6 +21,8 @@ export const store = (name) => (bridge
   : { load: () => localStorage.getItem(name), save: (text) => localStorage.setItem(name, text) });
 export const share = (text) => bridge.share(text);
 export const keepAwake = (on) => bridge?.keepAwake(on); // the screen, in play mode
+/** A short touch signal: 'tick' for an accepted tap, 'confirm' or 'reject' for the amp's answer. */
+export const haptic = (kind) => bridge?.haptic?.(kind);
 export const openFile = () => bridge.openFile(); // answered by a 'file' event
 
 /** The transport that core/link.js expects. mtu is what Android negotiated. */

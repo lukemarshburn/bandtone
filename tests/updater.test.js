@@ -38,7 +38,7 @@ test('the page stays offline and cannot name an address', () => {
   const activity = read('app/src/app/ampremote/MainActivity.java');
   assert.match(activity, /settings\.setBlockNetworkLoads\(true\)/);
   assert.match(activity, /getServiceWorkerWebSettings\(\)\.setBlockNetworkLoads\(true\)/);
-  assert.match(read('app/assets/www/index.html'), /default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'/);
+  assert.match(read('app/assets/www/index.html'), /default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'/);
   const exposed = [...read('app/src/app/ampremote/Updater.java').matchAll(/@JavascriptInterface\s+public (\w+ \w+\([^)]*\))/g)].map((m) => m[1]);
   assert.deepEqual(exposed, ['String state()', 'void check()', 'void download()', 'void cancel()', 'void skip()', 'void install()',
     'void allow()', 'void setAutomatic(boolean on)']);

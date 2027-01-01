@@ -1,4 +1,4 @@
-// Which Strat pickups suit each preset. Kept on this phone only: the amp has no
+// Which pickups of an S-style guitar suit each preset. Kept on this phone only: the amp has no
 // field for it and cannot move the guitar's switch.
 export const PICKUPS = [
   { position: 1, name: 'Bridge', on: ['bridge'] },

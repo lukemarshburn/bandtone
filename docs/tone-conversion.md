@@ -2,7 +2,7 @@
 
 `node tools/convert_tones.mjs` reads the [Guitar Tone Dataset](../tools/data/README.md) and five hand-made tones, and writes `app/assets/www/tones/library.json`. The same input always gives the same file, and a test fails when the bundled file is out of date. The rules are in [tools/tone_rules.mjs](../tools/tone_rules.mjs).
 
-**These rules are judgements.** The dataset describes other amps with knobs from 0 to 10. Nobody has compared the results with the records by ear. The model names on the Solo suggest what they are for, but JBL does not say what they are based on.
+**These rules are judgements.** The dataset describes other amps with knobs from 0 to 10. Nobody has compared the results with the records by ear; only the loudness of a few songs was checked on a Solo. The model names on the Solo suggest what they are for, but JBL does not say what they are based on.
 
 ## Labels
 
@@ -56,7 +56,7 @@ The pickup text becomes the nearest position on a Strat's 5-way switch. "Both pi
 
 ## Weakest areas
 
-- Loudness between models, and the amount of drive, are untested guesses.
+- The loudness balance was checked by ear on a Solo with a few songs (*Purple Rain*, *Pride and Joy* and *Enter Sandman*) and is much closer than the first one. For other amp models it is still an estimate, and so is the amount of drive.
 - 476 estimated tones have almost no detail, so many of them are nearly the same.
 - Delay time, modulation speed and gate threshold are general values.
 - Songs with several sounds have one tone for each part in the dataset, at most.
