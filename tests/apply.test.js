@@ -242,7 +242,7 @@ test('quick changes touch one setting, stay in range, and switch reverb on', asy
   assert.equal((await press('treble', 1)).value, 60);
   assert.equal(writes(rig.amp).length, 1);
   assert.deepEqual(Object.keys((await press('drive', 1)).blocks), ['WAH'], 'the drive block makes the drive here');
-  assert.equal((await press('volume', -1)).value, 48);
+  assert.equal((await press('volume', -1)).value, 40);
   for (let i = 0; i < 30; i++) await press('volume', -1);
   assert.equal(tweak(effects, now(), 'volume', -1), null);
   assert.equal(blocksOf(effects, now()).AMP[1].Volume, 0);

@@ -84,8 +84,8 @@ test('imported text is not trusted', () => {
     { blocks: { AMP: ['US Metal', { Drive: 1e99 }] } }, { blocks: { AMP: ['Unknown', {}] } }]) assert.throws(() => read(bad), Error, JSON.stringify(bad));
   const loud = read({ blocks: { AMP: ['US Metal', { Drive: 100, Volume: 100 }] } });
   assert.equal(loud.lowered, true);
-  assert.equal(loud.tone.blocks.AMP[1].Volume, 48);
-  assert.equal(read({ blocks: { AMP: ['US Metal', {}] } }).tone.blocks.AMP[1].Volume, 48, 'a missing volume is filled in');
+  assert.equal(loud.tone.blocks.AMP[1].Volume, 40);
+  assert.equal(read({ blocks: { AMP: ['US Metal', {}] } }).tone.blocks.AMP[1].Volume, 40, 'a missing volume is filled in');
   const claims = read({ label: 'ear', sources: ['https://x.y'], id: '../x', part: '__proto__', tip: 'a\u202eb\n<b>', cannot: ['<img>', 5, 'x'.repeat(999)], extra: 1 }).tone;
   assert.equal(claims.label, 'imported');
   assert.equal(claims.part, 'main');

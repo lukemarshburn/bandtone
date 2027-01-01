@@ -84,9 +84,10 @@ function pickAmp(family, gain, clean, genre) {
 // Amp Drive as start + slope x (gain - from). High-gain models already add a lot.
 const DRIVE = { 'American Clean': [18, 5, 0], 'Jazz Sound': [12, 5, 0], 'Yellow Tweed': [20, 7, 1.5], 'UK Crunch': [30, 8, 3.5], 'British Lead': [44, 7, 6.5],
   'Vintage Drive': [32, 7, 4.5], 'American Gain Stack': [36, 6, 4.5], 'US Metal': [40, 6, 7], 'Bass Amp': [18, 6, 0] };
-// Amp Volume at that starting Drive. Less for models with more gain.
-const VOLUME = { 'American Clean': 72, 'Jazz Sound': 70, 'Yellow Tweed': 58, 'UK Crunch': 52, 'British Lead': 46, 'Vintage Drive': 48,
-  'American Gain Stack': 45, 'US Metal': 42, 'Bass Amp': 55, 'Acoustic Amp': 66 };
+// Amp Volume at that starting Drive. Less for models with more gain. Balanced after
+// the first listening test on a Solo: clean tones were too quiet next to driven ones.
+const VOLUME = { 'American Clean': 90, 'Jazz Sound': 88, 'Yellow Tweed': 65, 'UK Crunch': 52, 'British Lead': 42, 'Vintage Drive': 46,
+  'American Gain Stack': 38, 'US Metal': 35, 'Bass Amp': 55, 'Acoustic Amp': 78 };
 
 // ---- Effects ----
 
@@ -270,9 +271,11 @@ export function convert(entry) {
     Mid: clamp(50 + (num(set.mid, 6) - 5) * 8, 28, 74),
     Treble: clamp(50 + (num(set.treble, 6.5) - 6) * 8 + (num(set.presence, 5.5) - 5.5) * 3, 28, heavy ? 60 : 68),
   };
-  const volume = VOLUME[amp] - Math.max(0, drive - start) * (amp === 'American Clean' ? 0.55 : 0.25) - (pedal?.Drive ?? 0) * 0.14;
-  if (amp === 'Acoustic Amp') blocks.AMP = [amp, { Notch: 8, Bass: tone.Bass, Mid: tone.Mid, Treble: clamp(tone.Treble - 26, 12, 40), Volume: 66 }];
-  else blocks.AMP = [amp, { Drive: drive, ...tone, Volume: clamp(volume, 34, 72) }];
+  // On a clean amp the drive block makes the loudness, not the amp's own Drive.
+  const volume = ['American Clean', 'Jazz Sound'].includes(amp) ? VOLUME[amp] - (pedal?.Drive ?? 0) * 0.6
+    : VOLUME[amp] - Math.max(0, drive - start) * 0.25 - (pedal?.Drive ?? 0) * 0.14;
+  if (amp === 'Acoustic Amp') blocks.AMP = [amp, { Notch: 8, Bass: tone.Bass, Mid: tone.Mid, Treble: clamp(tone.Treble - 26, 12, 40), Volume: VOLUME[amp] }];
+  else blocks.AMP = [amp, { Drive: drive, ...tone, Volume: clamp(volume, 28, 84) }];
   blocks.AMP[1].Volume = Math.min(blocks.AMP[1].Volume, volumeLimit(blocks));
   if (bass) blocks.CAB = [has(ampText, /svt|8x10|ampeg/) ? 'A Bass 8x10' : 'M Bass 2x10', {}];
   else if (!acoustic) blocks.CAB = [amp === 'Jazz Sound' && !['vox', 'tweed'].includes(family) ? 'JC120 2x12' : pickCab(family, ampText, cab, clean), {}];

@@ -199,7 +199,7 @@ test('try, adjust, keep, find it again, load it', async () => {
   await page.tap('[data-tweak="treble"][data-direction="1"]');
   assert.equal(await page.notice(), 'Brighter. Treble is now 60.');
   await page.tap('[data-tweak="volume"][data-direction="-1"]');
-  assert.equal(await page.notice(), 'Quieter. Volume is now 48.');
+  assert.equal(await page.notice(), 'Quieter. Volume is now 40.');
   await page.tap('[data-songs="keep"]');
   assert.equal(await page.js("document.querySelector('#name-input').value"), 'Purple Rain Solo');
   await page.tap('#name-submit');

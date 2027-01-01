@@ -55,20 +55,21 @@ export const blocksOf = (effects, live) => Object.fromEntries(SLOTS.map((key) =>
 
 // ---- Loudness ----
 
-// The highest amp Volume that a library or imported tone may ask for. Two values
-// come from use: American Clean at Drive 48 with Precision Drive 72 was too loud
-// at 66 and fine at 52, and at Drive 30 without a drive block 72 was fine. The
-// others are careful guesses: more gain, less Volume.
-const VOLUME_LIMIT = { 'American Clean': 74, 'Jazz Sound': 74, 'Yellow Tweed': 60, 'UK Crunch': 56, 'British Lead': 50, 'Vintage Drive': 52,
-  'American Gain Stack': 50, 'US Metal': 48, 'Bass Amp': 60, 'Acoustic Amp': 74, 'Studio Bass': 60 };
+// The highest amp Volume that a library or imported tone may ask for. Checked on
+// a Solo so far: clean at 72 was too quiet next to American Gain Stack at 40, and
+// American Clean with Precision Drive at 72 was loud at 52. The rest are careful
+// guesses: more gain, less Volume.
+const VOLUME_LIMIT = { 'American Clean': 92, 'Jazz Sound': 90, 'Yellow Tweed': 68, 'UK Crunch': 56, 'British Lead': 46, 'Vintage Drive': 50,
+  'American Gain Stack': 42, 'US Metal': 40, 'Bass Amp': 60, 'Acoustic Amp': 84, 'Studio Bass': 60 };
 export function volumeLimit(blocks) {
   const drive = blocks.WAH?.[0] === 'Precision Drive' ? blocks.WAH[1].Drive ?? 50 : 0;
-  return Math.round((VOLUME_LIMIT[blocks.AMP[0]] ?? 48) - drive * 0.25);
+  const clean = ['American Clean', 'Jazz Sound'].includes(blocks.AMP[0]);
+  return Math.min(86, Math.round((VOLUME_LIMIT[blocks.AMP[0]] ?? 40) - drive * (clean ? 0.6 : 0.25)));
 }
 
 // ---- Quick changes ----
 
-const AMP_STEP = { treble: 6, drive: 6, volume: 4, reverb: 6 };
+const AMP_STEP = { treble: 6, drive: 6, volume: 6, reverb: 6 };
 /** The one block to send for a quick change, or null when it is not possible. */
 export function tweak(effects, live, what, direction) {
   const change = (key, name) => {
