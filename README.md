@@ -9,7 +9,7 @@ This is an unofficial project. It is not made, approved or supported by JBL or H
 | | On the phone and amp | Only in simulation so far |
 | --- | --- | --- |
 | 0.1.0 | Connecting, staying connected with the screen off, changing the amp model, sliders, saving | The other functions |
-| 0.3.0 | Tuner on a Galaxy S26 Ultra with a Solo: live notes, and the sound coming back after Close, the back gesture, switching apps and turning the screen off | Everything else about the tuner. Matching the amp's tempo to a song, song keys, the metronome following a setlist |
+| 0.3.0 | Tuner on a Galaxy S26 Ultra with a Solo: live notes, and the sound coming back after Close, the back gesture, switching apps and turning the screen off. Matching the amp's tempo to a song | Everything else about the tuner and song tempos, song keys, the metronome following a setlist |
 | 0.2.0 | Trying song tones (*Purple Rain* rhythm and solo, *Pride and Joy*, *Enter Sandman*), the loudness balance between them, setlists and play mode | The new design, the response to taps, updates, sharing and importing |
 
 The first loudness balance had clean tones that were too quiet. The new one was checked by ear on those songs and is much closer. That was about loudness: no converted tone has been compared with its record. The [checklist](#phone-checklist) lists what to try. Built with help from Claude Opus 5.6.
@@ -160,7 +160,7 @@ One list for a first run on a phone and amp. Stop at the first surprise, and wri
 **New in 0.3.0**
 
 1. Install over 0.2.0 without removing it. Favourites, setlists, kept tones and pickup choices should still be there.
-2. Try a song, open Practice, and tap Match for Drums and then for Metronome. The amp should take the tempo, and nothing should start by itself. Turn the drums on and play along with the record.
+2. Try a song, open Practice, and tap Match for Drums and then for Metronome. The amp should take the tempo (*confirmed*), and nothing should start by itself. Turn the drums on and play along with the record.
 3. Correct a tempo with each button, by typing and by tapping. It should still be there after closing the app.
 4. Record a short loop, and tap Match while it records, while it plays, and when it is stopped. The app should refuse twice, then ask.
 5. Turn on Set metronome tempo with each song for a setlist. Switch songs slowly, then quickly. Switching should be as fast as before.
