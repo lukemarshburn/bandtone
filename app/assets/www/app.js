@@ -14,6 +14,7 @@ import { guitar } from './guitar.js';
 import { mark } from './logo.js';
 import { isOff, tick } from './press.js';
 import { createSongs } from './songs.js';
+import { createTuner } from './tuner.js';
 import { startUpdates } from './update.js';
 import { $, $$, dots, esc, fillField, icon, plural, put, typed, where } from './view.js';
 
@@ -26,7 +27,7 @@ const BLOCKS = { GAT: ['Gate', 'Noise gate'], COM: ['Comp', 'Compressor'], WAH: 
 const TOOLS = {
   drum: { about: 'A backing beat from the amp.', controls: ['drum_enabled', 'drum_bpm', 'drum_pattern'] },
   metronome: { about: 'A steady click from the amp.', controls: ['metronome_enabled', 'metronome_bpm', 'metronome_meter'] },
-  tuner: { about: 'Settings for the amp’s built-in tuner. Open the tuner on the amp itself to tune each string.',
+  tuner: { about: 'Settings for the amp’s own tuner. The Tuner button above shows it on this phone, with its own choice of notes.',
     controls: ['tuner_instrument', 'tuner_tuning', 'tuner_mode', 'tuner_reference_hz', 'tuner_chromatic'] },
   looper: { about: 'Record one new loop, or control the loop on the amp. This app never records over, clears or deletes a loop.',
     controls: ['looper_recording_state', 'looper_playback', 'looper_recorded_length', 'looper_layer_count', 'looper_bars'] },
@@ -58,6 +59,7 @@ window.addEventListener('resize', measureText);
 let effects;
 let panel;
 let songs;
+let tuner;
 let session = null; // { link, stop } while connected
 let connecting = null; // null, or { text, devices }
 const ui = { tab: 'songs', group: 'drum', slotId: 3, filter: 'all', pickups: false, problem: null };
@@ -152,6 +154,7 @@ function endSession(reason, problem = null) {
     }
     clearDrafts();
     songs.disconnected(!!problem);
+    if (problem && !demo && panel.tuner.leftOpen) problem = { ...problem, message: `${problem.message} The tuner was open, so the amp may still be muted. Connect again and the app closes it, or leave the tuner on the amp itself.` };
     if (songs.resuming()) problem = { ...problem, message: `${problem.message} Your place in “${songs.resuming()}” is kept.` };
   }
   ui.problem = problem;
@@ -192,12 +195,14 @@ window.ampApp = {
         endSession(event.message, event.quiet ? null : { message: event.message, fix: event.fix });
         android.failPendingWrites();
         break;
+      case 'background': tuner?.background(); break;
       case 'file': songs.fileOpened(event); break;
       default:
     }
   },
   /** Back gesture: true when something here was closed. */
   back() {
+    if (tuner?.back()) return true;
     const open = $$('dialog[open]').at(-1);
     if (open) { open.close(); return true; }
     if (connecting) { android.disconnect(); return true; }
@@ -662,7 +667,7 @@ const BUTTONS = {
   'menu-rename': () => openName('rename'),
   'menu-disconnect': async () => {
     if (panel.state.dirty && !await ask('Disconnect now?', 'Changes that are not saved can no longer be saved from this app after you disconnect.', 'Disconnect')) return;
-    leave();
+    await leave();
   },
   'menu-about': async () => {
     $('#version').textContent = android.version;
@@ -679,7 +684,8 @@ const BUTTONS = {
   'confirm-yes': () => $('#confirm-dialog').close('yes'),
 };
 
-function leave() {
+async function leave() {
+  await panel.tuner.close(); // the amp is muted until this is done
   const { demo } = panel.state;
   endSession('disconnected');
   if (!demo) android.disconnect();
@@ -694,6 +700,7 @@ document.addEventListener('click', (event) => {
   if (button.classList.contains('menu-item')) $('#menu-dialog').close();
   if (d.close !== undefined) button.closest('dialog').close();
   else if (BUTTONS[button.id]) void BUTTONS[button.id]();
+  else if (d.tuner) tuner.click(button);
   else if (songs.click(button)) return;
   else if (d.do) void DO[d.do]();
   else if (d.tab) showTab(d.tab);
@@ -776,6 +783,7 @@ async function start() {
     /** What the amp confirmed for a tool, or null when that is no longer known. */
     toolRead: (name, reading) => { if (reading) readings.tools.set(name, reading); else readings.tools.delete(name); drafts.tools.delete(name); },
     blockNames: Object.fromEntries(Object.entries(BLOCKS).map(([key, [, name]]) => [key, name])) });
+  tuner = createTuner({ panel, notify, recording, working: () => working > 0, trying: () => songs.trying(), referenceSet: (hz) => readings.tools.set('tuner_reference_hz', { value: hz, unit: 'Hz' }) });
   await songs.start();
   panel.onChange = render;
   panel.onNotice = (text) => notify(text, 'error');

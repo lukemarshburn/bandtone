@@ -46,17 +46,26 @@ const WRITES = {
   0x3406: (v) => v.length === 3 && v[0] === 1 && [1, 2].includes(v[1]) && v[2] <= 32,
 };
 
-export function assertAllowed(request) {
+// Only for core/tuner.js, which closes what it opens: the amp is muted while its
+// tuner page is open. Page 1 is the tuner; 2 means that the app uses it, 0 nobody.
+const TUNER = {
+  gets: new Set([0x3100]),
+  queries: { 0x3803: [0x3804, one((n) => n === 1)] },
+  writes: { 0x3100: one((n) => n <= 1), 0x3804: (v) => v.length === 2 && v[0] === 1 && (v[1] === 0 || v[1] === 2) },
+};
+
+export function assertAllowed(request, { tuner = false } = {}) {
+  const extra = tuner ? TUNER : { gets: new Set(), queries: {}, writes: {} };
   let ok = false;
   try {
     const value = fromHex(request.value_hex);
     if (request.command === 1) {
-      ok = !request.setting_write && value.length === 0 && GETS.has(request.feature) && request.response_feature === request.feature;
+      ok = !request.setting_write && value.length === 0 && (GETS.has(request.feature) || extra.gets.has(request.feature)) && request.response_feature === request.feature;
     } else if (request.command === 2 && !request.setting_write) {
-      const [reply, test] = QUERIES[request.feature] ?? [];
+      const [reply, test] = QUERIES[request.feature] ?? extra.queries[request.feature] ?? [];
       ok = !!test && request.response_feature === reply && test(value);
     } else if (request.command === 2) {
-      ok = request.response_feature === request.feature && !!WRITES[request.feature]?.(value);
+      ok = request.response_feature === request.feature && !!(WRITES[request.feature] ?? extra.writes[request.feature])?.(value);
     }
   } catch { ok = false; }
   if (!ok) throw new Error('This request is not allowed. Nothing was sent.');

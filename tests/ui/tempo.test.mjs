@@ -360,3 +360,34 @@ test('an imported tone and setlist bring their tempo and key', async () => {
   assert.match(await page.text('.song-tempo'), /88 BPM[^]*From a shared tone/);
   assert.equal(await page.js("document.querySelector('.song-key [aria-hidden]').textContent"), 'F#m'.replace('m', ' minor'));
 });
+
+test('the tuner and a setlist tempo: tuning is left alone, and the tempo follows', async () => {
+  await demo();
+  await makeSet(['Back in Black', 'Sultans of Swing'], true);
+  await page.tap('[data-lists="play"]');
+  await stageTap('#stage-next');
+  await page.tap('#stage-dialog [data-tuner="open"]');
+  await page.until("document.querySelector('#tuner-dialog').hasAttribute('data-on')");
+  await sleep(1500);
+  assert.ok(await page.js("document.querySelector('#tuner-dialog').open && document.querySelector('#tuner-dialog').hasAttribute('data-on')"), 'still tuning');
+  await page.tap('#tuner-close');
+  await page.until("!document.querySelector('#tuner-dialog').open");
+  await page.until("document.querySelector('#stage-status').innerText.includes('Metronome 94 BPM')");
+  assert.ok(!(await visible('.stage-status.failed')));
+  await page.tap('#stage-dialog [data-close]');
+  await practice();
+  assert.equal(await ampTempo(), '94');
+  // In Practice the tuner covers the tempo tools, and everything is as it was afterwards.
+  await page.tap('[data-speed="80"]');
+  await page.tap('.tuner-open');
+  await page.until("document.querySelector('#tuner-dialog').hasAttribute('data-on')");
+  await page.js("document.querySelector('[data-match=\"set\"]').click()");
+  assert.ok(await page.js("document.querySelector('#tuner-dialog').hasAttribute('data-on')"), 'Match never ends the tuning');
+  await page.tap('#tuner-close');
+  await page.until("!document.querySelector('#tuner-dialog').open");
+  await closeNotice();
+  assert.equal(await matchText(), 'Match Back in Black, 75 BPM');
+  await page.tap('[data-match="set"]');
+  assert.equal(await page.notice(), 'Metronome set to 75 BPM for Back in Black');
+  assert.deepEqual(await page.problems(), []);
+});

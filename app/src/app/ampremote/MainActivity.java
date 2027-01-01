@@ -7,6 +7,8 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -133,6 +135,8 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
     @Override
     protected void onStop() {
         visible = false;
+        // The page closes the amp's tuner, which mutes the amp.
+        tell(event("background"));
         super.onStop();
     }
 
@@ -398,6 +402,11 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
             int signal = "confirm".equals(kind) ? HapticFeedbackConstants.CONFIRM
                     : "reject".equals(kind) ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.KEYBOARD_TAP;
             run(() -> owner.performHapticFeedback(signal));
+        }
+
+        @JavascriptInterface
+        public void copy(String text) {
+            run(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", text)));
         }
 
         @JavascriptInterface

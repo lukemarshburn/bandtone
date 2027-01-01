@@ -1,0 +1,73 @@
+/* The tuner: the backlit meter of an old amp, read from a step away. Amber stays
+   on the main button and the selected tuning; in tune is green. */
+.top-tuner { display: none; margin: 0 -12px 0 -8px; }
+body:not(.offline):has(#view-sound:not([hidden])) .top-tuner { display: block; }
+.stage .sheet-head [data-tuner] { margin-right: -12px; }
+.practice-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+#view-practice .practice-head h1 { margin: 0; }
+.tuner-open { flex: none; display: flex; align-items: center; gap: var(--space-2); }
+
+.tuner-page { height: 100%; display: flex; flex-direction: column; }
+.sheet.tuner { max-width: none; }
+.tuner .sheet-head { justify-content: flex-start; gap: var(--space-1); padding: 0 var(--space-4) 0 var(--space-1); }
+.tuner-view { flex: 1; min-height: 0; width: 100%; max-width: 560px; margin: 0 auto; padding: 0 var(--space-4) var(--space-2); display: flex; flex-direction: column; gap: var(--space-3); overflow-y: auto; }
+.tuner-muted { flex: none; color: var(--soft); }
+.tuner-reading { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; text-align: center; font-weight: var(--weight-title); font-stretch: var(--width-title); }
+.tuner-note { --note: clamp(120px, 27vh, 270px); font-size: calc(var(--note) * var(--fixed, 1)); line-height: .9; white-space: nowrap; }
+.tuner-note::before { content: '\200b'; } /* keeps its height while there is no note */
+.tuner-note small { margin-left: .06em; font-size: .36em; color: inherit; opacity: .8; }
+.tuner-note sup { font-size: .5em; line-height: 0; vertical-align: .62em; }
+.tuner-word { min-height: 1.2em; font-size: calc(48px * var(--fixed, 1)); line-height: 1.2; }
+.tuner[data-state=""] .tuner-word { color: var(--soft); font-size: calc(32px * var(--fixed, 1)); line-height: 1.8; }
+.tuner[data-state="tune"] .tuner-reading { color: var(--good); }
+.tuner[data-held] .tuner-note { opacity: .6; }
+
+.vu { flex: none; position: relative; width: 100%; aspect-ratio: 360 / 190; overflow: hidden; border: 6px solid #050505; border-radius: var(--radius-card); box-shadow: 0 0 0 1px #3b3936, 0 1px 0 1px #57534d; background: #4a4437; }
+.vu::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 75% 95% at 50% 88%, #fff3cf, #efd79c 52%, #c79f5c); opacity: 0; transition: opacity var(--slow) linear; }
+.tuner[data-on] .vu::before { opacity: 1; }
+.vu svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vu-print { fill: #2c2113; font: 600 17px var(--font); font-stretch: var(--width-title); }
+.vu-side { font-size: 19px; }
+.vu-zone { stroke: #6f7a4b; }
+.tuner[data-state="tune"] .vu-zone { stroke: #14713a; }
+.vu-needle { position: absolute; left: calc(50% - 2px); top: 21%; width: 4px; height: 110.6%; outline: 1px solid transparent; border-radius: 2px 2px 0 0; background: #17100a; transform: rotate(-47deg); transform-origin: 50% 100%; transition: transform 140ms linear; will-change: transform; }
+.vu-cover { position: absolute; inset: auto 0 0; height: 23%; min-height: 40px; padding: 0 var(--space-3); display: flex; align-items: center; justify-content: space-between; background: #0b0a09; color: var(--text); font-size: calc(20px * var(--fixed, 1)); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vu-hz { font-size: calc(var(--size-body) * var(--fixed, 1)); font-weight: var(--weight); color: var(--soft); }
+
+.tuner-tools { flex: none; display: grid; gap: var(--space-3); }
+.tuner-tools .segments button { padding-inline: 3px; font-size: calc(15px * var(--fixed, 1)); font-stretch: var(--width-title); line-height: 1.15; }
+.tuner-strings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-1); }
+.tuner-strings span { border-radius: var(--radius); font-size: calc(22px * var(--fixed, 1)); padding: 7px 0; line-height: 1.25; text-align: center; font-weight: var(--weight-strong); color: var(--soft); }
+.tuner-strings .lit { background: var(--cream); color: var(--on-accent); }
+.tuner-strings sup { font-size: .7em; line-height: 0; }
+.tuner-reference { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-variant-numeric: tabular-nums; }
+#tuner-close { flex: none; position: sticky; bottom: 0; font-size: calc(18px * var(--fixed, 1)); }
+.tuner-problem { width: 100%; max-width: 560px; margin: 0 auto; padding: var(--space-4); display: grid; gap: var(--space-3); overflow-y: auto; }
+.tuner-problem h2 { font-size: 28px; }
+.tuner-problem p { font-size: var(--size-row); overflow-wrap: anywhere; }
+.tuner-problem > p:not(.fine) { margin-bottom: var(--space-3); }
+
+.tuner-muted, .tuner-reference, .tuner .sheet-head h2 { font-size: calc(var(--size-body) * var(--fixed, 1)); }
+.big-text .tuner-note { --note: clamp(96px, 17vh, 200px); }
+.big-text .tuner-word { font-size: calc(40px * var(--fixed)); }
+.tuner-problem .button { font-size: calc(18px * var(--fixed, 1)); }
+@media (max-height: 800px) {
+  .tuner-view, .tuner-tools { gap: var(--space-2); }
+  .tuner-note { --note: clamp(110px, 22vh, 200px); }
+  .big-text .tuner-note { --note: clamp(90px, 15vh, 160px); }
+  .tuner-word, .big-text .tuner-word { font-size: calc(36px * var(--fixed, 1)); }
+}
+/* On its side: the note beside the meter, the controls in two rows below. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .tuner .sheet-head { min-height: 48px; }
+  .tuner-view { max-width: none; display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2) var(--space-5); }
+  .tuner-muted { position: absolute; top: 0; right: var(--space-4); height: 48px; display: flex; align-items: center; }
+  .tuner-tools { display: contents; }
+  .tuner-note, .big-text .tuner-note { --note: clamp(110px, 38vh, 180px); }
+  .vu { align-self: center; justify-self: center; width: auto; height: 100%; max-width: 100%; }
+  .tuner-strings { grid-area: 2 / 1; align-self: center; }
+  .tuner-reference { grid-area: 2 / 2; }
+  .tuner-tools .segments { grid-area: 3 / 1; flex-wrap: nowrap; }
+  #tuner-close { grid-area: 3 / 2; }
+}
+@media (prefers-reduced-motion: reduce) { .vu-needle, .vu::before { transition: none; } }

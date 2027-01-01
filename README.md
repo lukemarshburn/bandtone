@@ -9,7 +9,7 @@ This is an unofficial project. It is not made, approved or supported by JBL or H
 | | On the phone and amp | Only in simulation so far |
 | --- | --- | --- |
 | 0.1.0 | Connecting, staying connected with the screen off, changing the amp model, sliders, saving | The other functions |
-| 0.3.0 | Nothing yet | Matching the amp's tempo to a song, song keys, the metronome following a setlist |
+| 0.3.0 | Tuner on a Galaxy S26 Ultra with a Solo: live notes, and the sound coming back after Close, the back gesture, switching apps and turning the screen off | Everything else about the tuner. Matching the amp's tempo to a song, song keys, the metronome following a setlist |
 | 0.2.0 | Trying song tones (*Purple Rain* rhythm and solo, *Pride and Joy*, *Enter Sandman*), the loudness balance between them, setlists and play mode | The new design, the response to taps, updates, sharing and importing |
 
 The first loudness balance had clean tones that were too quiet. The new one was checked by ear on those songs and is much closer. That was about loudness: no converted tone has been compared with its record. The [checklist](#phone-checklist) lists what to try. Built with help from Claude Opus 5.6.
@@ -28,6 +28,7 @@ The first loudness balance had clean tones that were too quiet. The new one was 
 - Change effect models, switch blocks on and off, and adjust their settings
 - Set the guitar volume
 - Drums, metronome, tuner settings and looper
+- Show the amp's own tuner on the phone, in large type with a needle. See [Tuner](#tuner)
 - Remember a 5-way pickup switch position for each preset, on the phone only
 - Share tones and setlists as text
 - Show and feel every tap: controls change under the finger, and the phone ticks when a tap is taken, when the amp confirms a song, and when it does not. This follows the phone's touch feedback setting
@@ -96,6 +97,19 @@ Most tones come from the [Guitar Tone Dataset](https://guitartoneadapt.com) by G
 
 ![A song's tempo in Practice](docs/screenshots/tempo.png)
 
+## Tuner
+
+Tap **Tuner** in Practice, or the tuning fork on the Sound screen and in play mode. The amp does the listening and sends its readings over Bluetooth; the phone's microphone is not used.
+
+![Tuner](docs/screenshots/tuner.png)
+
+- **The amp is muted while its tuner is open.** Closing the tuner, going back, leaving the app or turning the screen off closes it on the amp too, and the app checks that this worked. If the amp does not confirm it after three tries, the app says so. After a lost connection, it closes the tuner when you connect again.
+- It shows the nearest of all twelve notes. **Standard**, **Half step down** and **Drop D** show the nearest string instead. These choices are only in the app; opening the tuner does not change the amp's own tuner settings. The reference pitch (420 to 460 Hz) is the amp's setting.
+- Changes to the tone that are not saved stay as they are.
+- It does not open while a loop is being recorded or a tone is being sent.
+- If you open the tuner on the amp, the phone shows the readings as well, if the amp sends them.
+- The steps were [worked out on a Trio](https://github.com/opethlike/bandbox-studio/blob/main/docs/protocol.md) and give live notes on a Solo too. If it does not work on your amp, tap **Copy tuner details**, also in About, and add the text to your report. It lists the tuner packets of the last try, and no names or addresses.
+
 ## Build
 
 You need a JDK (17 or newer) and the Android SDK with `platforms;android-35` and `build-tools;35.0.0`. There is no Gradle and there are no libraries to download.
@@ -134,8 +148,9 @@ Differences from the original:
 - One lasting connection instead of one per request. Unrelated frames from the amp are sorted out by feature and by when they began. After a change, the app listens 150 ms longer for a contradicting report.
 - It answers the amp's heartbeat with the command 4 echo described in the original's protocol notes. That echo has been seen on a Trio but is not confirmed on a Solo.
 - If the amp does not say whether a block is on after a model change, the app shows it as unknown.
+- The live tuner, which the original only describes. Its writes are the one exception to "never repeated": switching the tuner off is tried up to three times, because the amp stays muted otherwise.
 - If a check fails before anything is sent, for example because no guitar is plugged in, editing stays open.
-- Not included: master volume (the Solo never answers it), switching the tuner on (it needs the amp's own tuner page), and "Create a copy" (use Save as).
+- Not included: master volume (the Solo never answers it) and "Create a copy" (use Save as).
 
 ## Phone checklist
 
@@ -178,6 +193,16 @@ One list for a first run on a phone and amp. Stop at the first surprise, and wri
 21. In About, tap **Check for updates** online and offline. Both should give a clear answer.
 22. When a newer release exists: refuse the permission once, then allow it, and check that the app goes on by itself. Cancel a download, and cancel Android's install question. Then install, and check that pickups, favourites and setlists are still there.
 23. Try an update on mobile data, and with unsaved changes. The app should ask first.
+
+**Tuner** (new, not in 0.2.0)
+
+- In Practice, tap Tuner and pluck the low E string. A note and a moving needle show that the amp sends its readings (*confirmed*). If a message appears instead, tap Copy tuner details and keep the text.
+- Tap Close and unmute, and play. The guitar must be heard at once. Do the same with the back gesture, by leaving the app, and by turning the screen off (*all four confirmed*).
+- With the metronome following a setlist, tap Next and open the tuner at once. The tuner must stay open, and the metronome should take the tempo after you close it.
+- Leave it open for two minutes without playing. It should stay open.
+- Compare a few notes with another tuner, also with a different reference pitch.
+- Turn the phone's Bluetooth off while the tuner is open, then connect again. The guitar should be heard.
+- Change a slider on the Sound screen without saving, then open and close the tuner. The change should still be there and be heard.
 
 **Connection and reading**
 

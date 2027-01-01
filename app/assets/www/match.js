@@ -4,6 +4,7 @@
 import * as android from './android.js';
 import { KEY_LABELS, SPEEDS, TapTempo, TEMPO_LABELS, forAmp, typedBpm } from './core/tempo.js';
 import { KEYS, keyText } from './core/keys.js';
+import { TUNER_OPEN } from './core/panel.js';
 import { $, $$, esc, icon, put } from './view.js';
 
 const TOOL = { drum: 'Drums', metronome: 'Metronome' };
@@ -113,6 +114,8 @@ export function createMatch(app, songs) {
     const s = practised(app.snapshot());
     const { group } = app.practice();
     if (!s?.tempo || !TOOL[group] || panel.busy) return;
+    // Any action would close the tuner. Only the player does that.
+    if (panel.tuner.phase !== 'closed') { notify(TUNER_OPEN, 'error'); return; }
     const { bpm, problem } = forAmp(s.tempo.bpm, speed);
     if (problem) { notify(problem, 'error'); return; }
     const send = (loopOk) => run(`Setting ${bpm} BPM`, async () => {
