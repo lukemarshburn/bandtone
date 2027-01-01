@@ -45,7 +45,7 @@ async function get(base, params, pause, keep = (data) => data) {
       if (response.ok) { try { return { data: keep(await response.json()) }; } catch { return null; } } // null: cut off, try again
       if (![429, 500, 502, 503, 504].includes(response.status)) throw new Error(`${response.status} for ${url}`);
       // Busy. Wait as long as the server asks, and longer each time; the next song has to wait too.
-      await sleep(Math.max(1000 * (Number(response.headers.get('retry-after')) || 0), Math.min(2500, 500 * (attempt + 1))));
+      await sleep(Math.max(1000 * (Number(response.headers.get('retry-after')) || 0), Math.min(5000, 1000 * (attempt + 1))));
       return null;
     });
     if (!answer) continue;
