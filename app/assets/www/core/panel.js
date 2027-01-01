@@ -3,6 +3,7 @@
 import { Controls, Uncertain } from './controls.js';
 import { FIRST_USER_ID } from './presets.js';
 import { resolve } from './tones.js';
+import { Tuner } from './tuner.js';
 
 const UNCERTAIN = 'The amp did not confirm this, so it may or may not have happened. It was not sent again. Read the amp, then load a preset to keep editing.';
 const KEPT_EDITS = 'Your last changes are still shown, but the app can no longer be sure of them. Loading replaces changes that are not saved.';
@@ -17,14 +18,29 @@ export class Panel {
     this.controls.onOutsideChange = (kind, value) => this.outsideChange(kind, value);
     this.pickups = pickups;
     this.state = blank();
-    this.busy = false;
+    this.jobs = 0; // more than one only while the tuner is closed on the way to something else
+    this.tuner = new Tuner({ hold: (job) => this.hold(job), busy: () => this.busy });
     this.onChange = () => {};
     this.onNotice = () => {};
+  }
+
+  get busy() { return this.jobs > 0; }
+
+  /** Keep other actions away during `job`. */
+  async hold(job) {
+    this.jobs += 1;
+    this.onChange();
+    try { return await job(); } finally {
+      this.jobs -= 1;
+      if (this.state.connected && !this.busy) this.checkSelection(this.controls.reportedSelection);
+      this.onChange();
+    }
   }
 
   attach(link, { demo, pickups }) {
     this.pickups = pickups;
     this.controls.attach(link);
+    this.tuner.attach(link, demo);
     this.state = { ...blank(), connected: true, demo };
     this.onChange();
   }
@@ -33,6 +49,7 @@ export class Panel {
   detach() {
     const lost = this.state.connected && this.state.dirty;
     this.controls.detach();
+    this.tuner.detach();
     this.state = { ...blank(), demo: this.state.demo };
     this.onChange();
     return lost;
@@ -73,9 +90,13 @@ export class Panel {
     if (!Object.hasOwn(ACTIONS, name)) throw new Error('Unknown action');
     if (this.busy) throw new Error('Wait for the amp to finish');
     if (!this.state.connected) throw new Error('Connect to your amp first');
-    this.busy = true;
-    this.onChange();
+    return this.hold(() => this.perform(name, args));
+  }
+
+  async perform(name, args) {
     try {
+      // The amp is muted while the app holds its tuner. Nothing else happens before that has ended.
+      if (this.tuner.holding && !await this.tuner.close()) throw new Error(this.tuner.problem.message);
       return await ACTIONS[name].call(this, ...args);
     } catch (error) {
       if (!(error instanceof Uncertain)) throw error;
@@ -87,10 +108,6 @@ export class Panel {
       wrapped.partial = error.partial;
       wrapped.detail = error.message;
       throw wrapped;
-    } finally {
-      this.busy = false;
-      if (this.state.connected) this.checkSelection(this.controls.reportedSelection);
-      this.onChange();
     }
   }
 
@@ -109,6 +126,7 @@ const ACTIONS = {
       presets: inventory, uncertain: false, dirty: keepEdits, current: keepEdits ? old : current,
       view: this.controls.preview ? 'live' : keepEdits ? 'stale' : 'saved',
     });
+    await this.tuner.recover();
     return { message: this.controls.preview ? 'Amp read. Ready to edit.' : keepEdits ? KEPT_EDITS : '' };
   },
   async load(presetId, name) {
@@ -176,11 +194,13 @@ const ACTIONS = {
   async setVolume(level) { return this.controls.setVolume(level); },
   async readTool(control) { return this.controls.readTool(control); },
   async setTool(control, value) {
-    // Writing this alone is acknowledged but does nothing on the amp; its own
-    // tuner page has to be open. See docs/protocol.md upstream, "Tuner session".
+    // Writing this alone is acknowledged but does nothing on the amp; its tuner
+    // page has to be open. That is what openTuner does, and it also closes it.
     if (control === 'tuner_enabled') throw new Error('Open the tuner on the amp itself');
     return this.controls.setTool(control, value);
   },
+  /** Resolves when the tuner runs or has been closed again. See `tuner.phase` and `tuner.problem`. */
+  async openTuner() { await this.tuner.open(); },
   async looper(action, bars, mode) {
     if (!['start_recording', 'stop_recording', 'set_bars'].includes(action)) throw new Error('Unknown looper action');
     return this.controls.looper(action, bars, mode);

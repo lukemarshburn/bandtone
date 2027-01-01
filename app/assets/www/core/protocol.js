@@ -121,13 +121,13 @@ export class Reassembler {
   finish(command, payload, startedAt) {
     if (command === 2) {
       if (payload.length !== 2 || payload[0] || payload[1]) {
-        return { kind: 'error', message: 'the amp refused the request', startedAt };
+        return { kind: 'error', message: 'the amp refused the request', refused: true, startedAt };
       }
       return { kind: 'ack', startedAt };
     }
     try {
       const { status, features } = decodeFeatures(payload);
-      if (status !== 0) return { kind: 'error', message: `the amp returned error status ${status}`, startedAt };
+      if (status !== 0) return { kind: 'error', message: `the amp returned error status ${status}`, refused: true, startedAt };
       return { kind: 'values', command, features, startedAt };
     } catch (error) {
       return { kind: 'error', message: error.message, startedAt };

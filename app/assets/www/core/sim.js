@@ -4,6 +4,7 @@
 import { concat, floatBytes, fromHex, le16, toHex, u16, utf8Decode, utf8Encode } from './bytes.js';
 import { modelIdOf } from './effects.js';
 import { READ_FEATURES } from './onboard.js';
+import { measurementBytes, pluck } from './tuner_sim.js';
 
 const FRAGMENT = 240;
 const FACTORY = ['Glass Clean', 'Sunday Clean', 'Warm Jazz', 'Soft Chorus', 'Tweed Edge', 'Blues Club', 'Slow Blues', 'Country Snap',
@@ -33,10 +34,39 @@ export class SimulatedAmp {
     set('tuner_reference_hz', le16(4400)); set('looper_recorded_length', [0, 0]); set('looper_position_ms', [0, 0]);
     set('looper_bars', [4]); set('looper_estimated_duration_ms', [0x80, 0x25, 0, 0]); set('looper_time_left_ms', [0x60, 0xEA, 0, 0]);
     this.live = structuredClone(this.find(this.selected).slots);
-    if (heartbeat) this.beat = setInterval(() => this.push([0x02, 0x00, 0, 0]), heartbeat);
+    this.tunerPage = 0;
+    this.sound = pluck; // what the tuner hears: (ms, reference) => measurement
+    this.measureEvery = 100;
+    if (heartbeat) this.beat = setInterval(() => this.heartbeat(), heartbeat);
   }
 
-  stop() { clearInterval(this.beat); this.deliver = () => {}; }
+  // ---- Tuner page (1). 0 nobody, 1 opened on the amp, 2 used by the app. ----
+
+  tell(feature, bytes) { this.push(concat([le16(feature), le16(bytes.length), bytes])); }
+
+  /** Like the real amp, leave the tuner when the app does not answer. */
+  heartbeat() {
+    if (this.tunerPage === 2 && this.unanswered) this.setTunerPage(0);
+    this.unanswered = true;
+    this.push([0x02, 0x00, 0, 0]);
+  }
+
+  setTunerPage(user) {
+    this.tunerPage = user;
+    if (user !== 2) this.runTuner(user);
+    this.tell(0x3804, [1, user]);
+  }
+
+  runTuner(on) {
+    this.tools.set(READ_FEATURES.tuner_enabled, [Number(!!on)]);
+    clearInterval(this.measuring);
+    if (!on) return;
+    const from = performance.now();
+    this.measuring = setInterval(() => this.tell(0x3106, measurementBytes(this.sound(performance.now() - from, u16(this.tools.get(READ_FEATURES.tuner_reference_hz), 0) / 10))), this.measureEvery);
+    this.measuring.unref?.();
+  }
+
+  stop() { clearInterval(this.beat); clearInterval(this.measuring); this.deliver = () => {}; }
 
   find(id) { return this.presets.find((p) => p.preset_id === id); }
 
@@ -88,7 +118,7 @@ export class SimulatedAmp {
     this.received.push(hex);
     const raw = fromHex(hex);
     const command = u16(raw, 2);
-    if (command === 4) return;
+    if (command === 4) { this.unanswered = false; return; }
     const feature = u16(raw, 8);
     const value = command === 1 ? null : raw.subarray(12);
     let frames;
@@ -96,7 +126,10 @@ export class SimulatedAmp {
       const bytes = feature === 0x3440
         ? concat(this.presets.map((p) => { const n = utf8Encode(p.name); return concat([[p.preset_id, p.genre, n.length], n]); }))
         : this.tools.get(feature);
-      frames = bytes ? this.frames(1, this.value(feature, bytes)) : this.frames(1, [1, 0]);
+      // The amp answers these four at once.
+      const tuner = feature === READ_FEATURES.tuner_instrument && this.tunerPage ? ['tuner_mode', 'tuner_tuning', 'tuner_reference_hz'].map((n) => READ_FEATURES[n]) : [];
+      const rest = tuner.map((f) => this.value(f, this.tools.get(f)).slice(2));
+      frames = bytes ? this.frames(1, concat([this.value(feature, bytes), ...rest])) : this.frames(1, [1, 0]);
     } else {
       const reply = this.apply(feature, value);
       // The Solo really does send unrelated frames like the last one.
@@ -121,6 +154,16 @@ export class SimulatedAmp {
         return [[0x3442, v]];
       case 0x3445: return this.effect(v);
       case 0x3446: return this.operation(v);
+      case 0x3803: return [[0x3804, [v[0], v[0] === 1 ? this.tunerPage : 0]]];
+      case 0x3804:
+        this.tunerPage = v[1];
+        this.unanswered = false;
+        if (!v[1]) this.runTuner(false);
+        return [[0x3804, v]];
+      case 0x3100: // without its page, the tuner acknowledges and stays off
+        if (v[0] && !this.tunerPage) return [];
+        this.runTuner(v[0]);
+        return [[0x3100, v]];
       default: return this.tool(feature, v);
     }
   }
