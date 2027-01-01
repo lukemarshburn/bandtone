@@ -4,7 +4,7 @@ Control a JBL BandBox Solo guitar amp from an Android phone, directly over Bluet
 
 This is an unofficial project. It is not made, approved or supported by JBL or Harman. It is an Android port of [BandBox Studio](https://github.com/opethlike/bandbox-studio) for macOS by opethlike and contributors.
 
-**Status:** version 0.1.0 was confirmed working on a Galaxy S26 Ultra with a real BandBox Solo. The song tones and setlists in 0.2.0 have been tested with a simulated amp only. They have **not been tried on hardware yet**, and the converted tones have not been checked by ear. Use the [checklist](#first-hardware-test) for the first run.
+**Status:** early version. 0.1.0 has been confirmed working on a Galaxy S26 Ultra with a real BandBox Solo. The song tones and setlists in 0.2.0 have been tested with a simulated amp only. They have **not been tried on hardware yet**, and the converted tones have not been checked by ear. The [checklist](#hardware-test) lists what to try. Built with help from Claude Opus 5.6.
 
 | Find a song | Try it, then keep it | Play a set |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ It supports the **Solo only**. It never deletes presets, resets the amp, changes
 
 ## Install
 
-Android 12 or newer is required. Copy the APK to the phone, open it, and allow installing from that source. Or, with USB debugging on:
+Android 12 or newer is required. [Build the APK](#build), copy it to the phone, open it, and allow installing from that source. Or, with USB debugging on:
 
 ```sh
 adb install -r dist/BandTone-0.2.0.apk
@@ -97,7 +97,7 @@ Differences from the original:
 - If a check fails before anything is sent, for example because no guitar is plugged in, editing stays open.
 - Not included: master volume (the Solo never answers it), switching the tuner on (it needs the amp's own tuner page), and "Create a copy" (use Save as).
 
-## First hardware test
+## Hardware test
 
 Do these in order, and stop at the first surprise. Write down any message shown.
 
