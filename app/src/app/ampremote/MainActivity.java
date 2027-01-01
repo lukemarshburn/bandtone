@@ -413,6 +413,15 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
         public void openFile() {
             run(MainActivity.this::askForFile);
         }
+        @JavascriptInterface
+        public void openExternal(String url) {
+            // Launch the matching scale page in the phone's browser.
+            if (url != null && Uri.parse(url) != null && "https".equals(Uri.parse(url).getScheme())
+                    && "guitarscale.org".equals(Uri.parse(url).getHost())) {
+                run(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
+            }
+        }
+
 
         private SharedPreferences notes() {
             return getSharedPreferences("notes", MODE_PRIVATE);

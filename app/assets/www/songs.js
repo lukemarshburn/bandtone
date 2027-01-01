@@ -7,6 +7,7 @@ import { PICKUPS } from './core/pickups.js';
 import { KeptTones, Songbook } from './core/songbook.js';
 import { isSetlist, readMessage, statusOf } from './core/setlists.js';
 import { SongFacts, songInUse } from './core/tempo.js';
+import { scaleChoices, keyScalable } from './scalechooser.js';
 import { blocksOf, describe, LABELS, PARTS, readShared, shareText, SLOTS, tweak } from './core/tones.js';
 import { createSetlists } from './setlists.js';
 import { guitar } from './guitar.js';
@@ -67,6 +68,16 @@ export function createSongs(app) {
     inUse(state, picked) {
       const entry = setlists.onAmp(state);
       return songInUse({ picked, tried: trial && songOf(trial.key) ? trial.key : null, kept: state.current && keptSong(state, state.current.preset_id), entry, entrySong: entry && songOfEntry(state, entry) });
+    },
+    openScales() {
+      const key = factsOf(null, songOf(ui.key)?.key)?.key?.key;
+      const choices = scaleChoices(key);
+      if (!choices.some((o) => o.ok)) return;
+      const root = /^([A-G][#b]?)/.exec(key)[1];
+      put($('#scale-title'), esc(`${keyText(key)} — pentatonic scales`));
+      $('#scale-options').innerHTML = choices.filter((o)=>o.ok).map((o)=>`<button class="button wide" data-scaleopt data-url="${esc(o.url)}" data-focus="scale">${esc(o.label)}</button>`).join('');
+      $('#scale-dialog').showModal();
+      ui.scale = true;
     },
     describe({ song, entry }) {
       const known = factsOf(entry, song);
@@ -188,6 +199,7 @@ export function createSongs(app) {
     const known = factsOf(null, song.key);
     const tuned = known.key && tuningNote(known.key.key, facts.tunedDown(song.key));
     const favourite = songbook.isFavourite(song.key);
+    const scalable = known.key && keyScalable(known.key.key);
     const converted = ['researched', 'estimated'].includes(tone.label);
     const choice = PICKUPS.find((p) => p.position === tone.pickup);
     const settings = SLOTS.filter((key) => tone.blocks[key]).map((key) => {
@@ -200,7 +212,7 @@ export function createSongs(app) {
     const recipe = [['Amp', tone.blocks.AMP?.[0]], ['Cabinet', tone.blocks.CAB?.[0]], ['Effects', effectsOn.join(', ') || 'None']].filter(([, text]) => text);
     put($('#song-head'), `<div class="page-bar">${backButton}<button class="icon-button push" data-songs="favourite" data-focus="favourite" aria-pressed="${favourite}" aria-label="Favourite">${icon('favourite', favourite)}</button>${android.available ? `<button class="icon-button" data-songs="share" data-focus="share" aria-label="Share this tone">${icon('share')}</button>` : ''}</div>
       <div class="guitar-stage">${guitar({ position: tone.pickup, id: 'song-' })}</div>
-      <div class="song-name"><h1>${esc(song.song)}</h1>${known.key ? `<span class="song-key"><span class="unseen">Key: ${keySpoken(known.key.key)}</span><span aria-hidden="true">${keyText(known.key.key)}</span></span>` : ''}</div><p class="artist">${esc(song.artist)}</p>${match.line(song.key)}${tuned ? `<p class="fine tuned">${tuned}</p>` : ''}
+      <div class="song-name"><h1>${esc(song.song)}</h1>${known.key ? `<span class="song-key"><span class="unseen">Key: ${keySpoken(known.key.key)}</span><span aria-hidden="true">${keyText(known.key.key)}</span></span>${scalable ? `<button class="key-scale" data-request data-scale aria-label="Scales in ${keyText(known.key.key)}">${icon('link')}</button>` : ''}` : ''}</div><p class="artist">${esc(song.artist)}</p>${match.line(song.key)}${tuned ? `<p class="fine tuned">${tuned}</p>` : ''}
       ${song.tones.length > 1 ? `<div class="segments parts" role="group" aria-label="Part">${song.tones.map((t, i) => `<button data-tone="${esc(t.id)}" data-focus="tone-${i}" aria-pressed="${t === tone}">${esc(names[i])}</button>`).join('')}</div>` : ''}
       <div class="set-switch"><h2>Set your pickup switch to <b>${tone.pickup}</b></h2><div class="set-row">${switchRow(tone.pickup)}<strong>${choice.name}</strong></div>${tone.tip ? `<p class="fine">${esc(tone.tip)}</p>` : ''}</div>`);
     put($('#tone-actions'), actions(state, tone));
@@ -492,6 +504,8 @@ export function createSongs(app) {
       if (d.lists) setlists.click(d, button);
       else if (d.match) match.click(d);
       else if (d.songs) void DO[d.songs]();
+      else if (d.scale !== undefined) match.openScales();
+      else if (d.scaleopt !== undefined) { const u = d.url; if (u && android.available) android.openExternal(u); $('#scale-dialog').close(); ui.scale=false; }
       else if (d.song) open(d.song);
       else if (d.tone) { ui.id = d.tone; app.render(); }
       else if (d.artist || d.genre || d.artists !== undefined) { ui.browse = d.artist ? { artist: d.artist } : d.genre ? { genre: d.genre } : { artists: true }; ui.shown = PAGE; app.render(); $('#main').scrollTop = 0; }

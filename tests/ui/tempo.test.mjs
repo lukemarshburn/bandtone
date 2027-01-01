@@ -65,6 +65,16 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     await top();
     await check('song');
     await shot(`${size}-tempo-song`);
+    if (await visible('.key-scale')) {
+      await page.tap('.key-scale');
+      await check('scale chooser');
+      await shot(`${size}-scale-chooser`);
+      assert.ok(await visible('#scale-dialog [data-scaleopt]'), 'scale options shown');
+      assert.ok((await page.js(`document.querySelectorAll('#scale-dialog [data-scaleopt]').length`)) >= 2, 'at least minor and major');
+      await page.tap('#scale-dialog [data-close]');
+    } else {
+      assert.ok(await visible('.song-key'), 'song key shown without a scale button');
+    }
     await page.tap('[data-match="edit"]');
     await check('dialog');
     await shot(`${size}-tempo-dialog`);
