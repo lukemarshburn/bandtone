@@ -65,6 +65,7 @@ const tempo = (...rows) => estimateTempo({ tempo: rows })?.bpm ?? null;
 test('submissions have to agree, and half and double are put together', () => {
   assert.equal(tempo(row(94), row(94.4), row(94.2), row(120)), 94);
   assert.equal(tempo(row(67), row(134), row(134.2)), 134);
+  assert.ok([67, 134].includes(tempo(row(67), row(134))), 'as many at half as at double');
   assert.equal(tempo(row(94), row(120), row(101)), null);
   assert.equal(tempo(row(94), row(120)), null);
   assert.equal(tempo(), null);

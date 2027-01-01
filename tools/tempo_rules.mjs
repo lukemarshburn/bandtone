@@ -101,17 +101,6 @@ function pitchProfile(steps, tuning) {
 }
 
 const isLive = (entry) => (entry.title && readTitle(entry.title).unwanted) || UNWANTED_ALBUM.test(plain(entry.album ?? ''));
-/** The length (ms) of most of the audio files, for recordings that come without one. */
-function usualLength(picked, measured) {
-  const lengths = picked.flatMap(({ id }) => Object.values(measured[id] ?? {})).filter((e) => e.length && !isLive(e)).map((e) => e.length * 1000);
-  return lengths.map((l) => [lengths.filter((x) => close(x, l)).length, l]).sort((a, b) => b[0] - a[0] || a[1] - b[1])[0]?.[1] ?? 0;
-}
-
-/** Is this name and credit from the list of recordings the song? It has no lengths and no kinds of release. */
-function sameSong(song, name, credit, release) {
-  const [title, other] = [readTitle(searchTitle(song.song)), readTitle(name)];
-  return !other.unwanted && (other.full === title.full || other.bare === title.bare) && !UNWANTED_ALBUM.test(plain(release)) && sameArtist(song, { 'artist-credit': [{ name: credit }, { name: credit.split(/,| & | feat| featuring /)[0] }] });
-}
 
 /**
  * What the measurements of one song say:
@@ -119,12 +108,10 @@ function sameSong(song, name, credit, release) {
  * key: one line for each: [key, strength %, key from chords, cents away from concert pitch, then how much each note from C to B is heard, out of 1000]
  */
 function summary(picked, measured) {
-  const known = picked.some((r) => r.length);
-  const common = known ? 0 : usualLength(picked, measured);
   const tempo = [];
   const key = [];
   const files = new Set();
-  for (const { id, length = common } of picked) {
+  for (const { id, length } of picked) {
     for (const entry of Object.values(measured[id] ?? {})) {
       // People tag files wrongly: the audio must have the right length, and its own tags must not say "live".
       if (!entry.length || Math.abs(entry.length * 1000 - length) > Math.max(6000, length * 0.03)) continue;
@@ -141,7 +128,7 @@ function summary(picked, measured) {
   return { tempo, key };
 }
 
-export const evidenceFor = { pick, summary, sameSong };
+export const evidenceFor = { pick, summary };
 
 // ---- From evidence to a tempo ----
 
@@ -164,12 +151,12 @@ export function estimateTempo({ tempo: rows }, limits = LIMITS) {
   const same = best.filter((r) => r.same).length / best.length;
   if (best.length / good.length < limits.share || same < 0.5 || steady < (good.length > 1 ? limits.steady : limits.lone)) return null;
   // Half or double: what most of the submissions say. Of two equal groups, the one nearer to 110.
-  const middle = median(best.map((r) => r.bpm));
+  const middle = best[0].bpm;
   const octaves = [0.5, 1, 2].map((f) => best.filter((r) => Math.abs(r.bpm / (middle * f) - 1) < 0.1)).sort((a, b) => b.length - a.length || Math.abs(Math.log2(a[0]?.bpm / 110)) - Math.abs(Math.log2(b[0]?.bpm / 110)));
   let bpm = median(octaves[0].map((r) => r.bpm));
   if (bpm > MOST_PLAYABLE) bpm /= 2;
   if (bpm < LEAST_PLAYABLE) bpm *= 2;
-  return { bpm: Math.round(bpm * 2) / 2, confidence: Math.round((best.length / good.length) * steady) / 100 };
+  return { bpm: Math.round(bpm), confidence: Math.round((best.length / good.length) * steady) / 100 };
 }
 const MOST_PLAYABLE = 200;
 const LEAST_PLAYABLE = 50;

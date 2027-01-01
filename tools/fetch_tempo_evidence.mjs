@@ -9,9 +9,8 @@
 // be interrupted at any time. It writes tools/data/tempo-evidence.json.
 // Step 2 is tools/make_tempos.mjs. See docs/song-tempos.md.
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Library } from '../app/assets/www/core/library.js';
 import { evidenceFor, searchTitle } from './tempo_rules.mjs';
@@ -27,7 +26,8 @@ const SUBMISSIONS = 4; // read at most this many submissions of one recording
 const MOST = 20; // and of one song
 const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
-const turns = {}; // one request at a time for each host
+const turns = {}; // one request at a time for MusicBrainz, three for AcousticBrainz
+let next = 0;
 function inTurn(host, pause, call) {
   const mine = (turns[host] ?? Promise.resolve()).then(call);
   turns[host] = mine.catch(() => {}).then(() => sleep(pause));
@@ -40,8 +40,9 @@ async function get(base, params, pause, keep = (data) => data) {
   if (existsSync(file)) return JSON.parse(gunzipSync(readFileSync(file)));
   if (OFFLINE === 'all' || (OFFLINE === 'search' && base === MUSICBRAINZ)) throw new Error('not in the cache');
   const { host } = new URL(base);
+  const lane = host === new URL(MUSICBRAINZ).host ? host : `${host} ${(next += 1) % 3}`;
   for (let attempt = 0; attempt < 60; attempt++) {
-    const answer = await inTurn(host, pause, async () => {
+    const answer = await inTurn(lane, pause, async () => {
       let response;
       try { response = await fetch(url, { headers: { 'user-agent': AGENT, accept: 'application/json' }, signal: AbortSignal.timeout(60000) }); } catch { return null; }
       if (response.ok) { try { return { data: keep(await response.json()) }; } catch { return null; } } // null: cut off, try again
@@ -88,9 +89,9 @@ function slim(data) {
   }]))]));
 }
 
-async function measurements(ids) {
+async function measurements(ids, known) {
   if (!ids.length) return {};
-  const counts = await get(`${ACOUSTICBRAINZ}/count`, { recording_ids: ids.join(';') }, 250);
+  const counts = known ?? await get(`${ACOUSTICBRAINZ}/count`, { recording_ids: ids.join(';') }, 250);
   const wanted = ids.flatMap((id) => Array.from({ length: Math.min(counts[id]?.count ?? 0, SUBMISSIONS) }, (_, n) => ({ id, n }))).sort((a, b) => a.n - b.n).slice(0, MOST);
   const found = {};
   for (let at = 0; at < wanted.length; at += 10) {
@@ -133,56 +134,39 @@ const never = await look(missing, fuzzy);
 console.log(`Not found: ${never.length}`);
 
 /**
- * Searches find at most a few hundred recordings, and the best known one may not
- * be among them. So songs without any measurement are looked up once more in
- * MusicBrainz's list of all recordings (CC0), when TEMPO_LIST names the folder
- * with its two unpacked CSV files. That list has no lengths and does not say what
- * is live: the audio files that were measured have to answer that.
+ * The first search for an often played song can return hundreds of live
+ * recordings and miss the album version. So a song without any measurement gets
+ * a search of its own, for official studio releases. Few requests: the counts of
+ * all these songs are asked for together, and then only what was measured.
  */
-const squash = (text) => text.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-function cells(line) {
-  const out = [];
-  for (const m of line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)) out.push(m[1]?.replaceAll('""', '"') ?? m[2]);
-  return out;
-}
-const linesOf = (name) => createInterface({ input: createReadStream(join(process.env.TEMPO_LIST, name)) });
-async function lookInList(list) {
-  const index = new Map();
+const studio = (song) => `${exact(song)} AND primarytype:(album OR single OR ep) AND NOT secondarytype:live`;
+async function lookAgain(list) {
+  const again = [];
   for (const song of list) {
-    for (const artist of new Set([artistOf(song), artistOf(song).replace(/^the /i, ''), `The ${artistOf(song)}`].map(squash))) {
-      const start = artist + squash(searchTitle(song.song));
-      const key = start.slice(0, 5);
-      index.set(key, [...(index.get(key) ?? []), { start, song }]);
+    try {
+      const best = evidenceFor.pick(song, await search([song], studio));
+      if (best.length) again.push({ song, best });
+    } catch (error) { failed += 1; if (!OFFLINE) console.error(`${song.key}: ${error.message}`); }
+  }
+  const ids = [...new Set(again.flatMap(({ best }) => best.map((r) => r.id)))].sort();
+  console.log(`Looking again: ${list.length} songs, ${ids.length} recordings`);
+  const counts = {};
+  await inParallel(Array.from({ length: Math.ceil(ids.length / 25) }, (_, i) => ids.slice(i * 25, i * 25 + 25)), async (part) => {
+    Object.assign(counts, await get(`${ACOUSTICBRAINZ}/count`, { recording_ids: part.join(';') }, 250));
+  });
+  const measured = again.filter(({ best }) => best.some((r) => counts[r.id]?.count));
+  console.log(`${measured.length} of them have measurements`);
+  await inParallel(measured, async ({ song, best }) => { result[song.key] = evidenceFor.summary(best, await measurements(best.map((r) => r.id), counts)); });
+}
+async function inParallel(jobs, work) {
+  const waiting = [...jobs];
+  await Promise.all([1, 2, 3].map(async () => {
+    for (let job = waiting.shift(); job; job = waiting.shift()) {
+      try { await work(job); } catch (error) { failed += 1; if (!OFFLINE) console.error(error.message); }
     }
-  }
-  const songOf = new Map(); // recording id -> song
-  for await (const line of linesOf('canonical_musicbrainz_data.csv')) {
-    const end = line.lastIndexOf(',');
-    const lookup = line.slice(line.lastIndexOf(',', end - 1) + 1, end);
-    const starts = (index.get(lookup.slice(0, 5)) ?? []).filter(({ start }) => lookup.startsWith(start));
-    if (!starts.length) continue;
-    const [, , , credit, , release, id, name] = cells(line);
-    for (const { song } of starts) if (evidenceFor.sameSong(song, name, credit, release)) songOf.set(id, song);
-  }
-  const ids = new Map([...songOf].map(([id, song]) => [id, song]));
-  for await (const line of linesOf('canonical_recording_redirect.csv')) {
-    const [id, main] = line.split(',');
-    if (songOf.has(main)) ids.set(id, songOf.get(main));
-  }
-  for (const song of list) {
-    const mine = [...ids].filter(([, s]) => s === song).map(([id]) => id).sort();
-    const counts = {};
-    for (let at = 0; at < mine.length; at += 25) Object.assign(counts, await get(`${ACOUSTICBRAINZ}/count`, { recording_ids: mine.slice(at, at + 25).join(';') }, 250));
-    const best = mine.filter((id) => counts[id]?.count).sort((a, b) => counts[b].count - counts[a].count || (a < b ? -1 : 1)).slice(0, 25).map((id) => ({ id }));
-    if (best.length) result[song.key] = evidenceFor.summary(best, await measurements(best.map((r) => r.id)));
-  }
+  }));
 }
-if (process.env.TEMPO_LIST) {
-  const empty = songs.filter((s) => !result[s.key]?.tempo.length);
-  await lookInList(empty);
-  console.log(`In the list: ${empty.filter((s) => result[s.key]?.tempo.length).length} of ${empty.length}`);
-  failed = 0;
-}
+await lookAgain(songs.filter((s) => result[s.key] && !result[s.key].tempo.length));
 const lines = Object.entries(result).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)}`);
 writeFileSync(new URL('data/tempo-evidence.json', import.meta.url), `{\n${lines.join(',\n')}\n}\n`);
 console.log(`Evidence for ${lines.length} songs${failed ? `; ${failed} searches failed, run it again` : ''}`);
