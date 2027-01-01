@@ -46,7 +46,7 @@ Bass, Mid and Treble are centred on 50. Presence is added to Treble, because the
 
 ## Effects
 
-Delay, reverb, chorus, flanger, phaser, tremolo, vibe, compression, noise gate and envelope filter use the Solo's own blocks with moderate fixed settings. The dataset gives no times or depths, so delays are **not** matched to the song's tempo.
+Delay, reverb, chorus, flanger, phaser, tremolo, vibe, compression, noise gate and envelope filter use the Solo's own blocks with moderate fixed settings. The dataset gives no times or depths, so delays are **not** matched to the song's tempo, even where the app knows it.
 
 The Solo has no fuzz, octave, pitch shift, talk box, rotary speaker, sustainer, loop pedal, treble booster, separate EQ or pedal wah. These are listed on the tone. For fuzz, drive is used instead, and the tone says so. Only one modulation effect can run at a time; others are listed. An effect that the converter does not understand is listed too.
 

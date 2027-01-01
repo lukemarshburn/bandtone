@@ -76,6 +76,9 @@
       <div class="segments" role="group" aria-label="Practice tool">
         <button data-group="drum">Drums</button><button data-group="metronome">Metronome</button><button data-group="tuner">Tuner</button><button data-group="looper">Looper</button>
       </div>
+      <div id="match" class="match"></div>
+      <div id="match-power"></div>
+      <div id="match-fix" class="tool tempo-fix" hidden></div>
       <div id="practice"></div>
     </section>
   </main>
@@ -148,6 +151,9 @@
       <input id="entry-title" class="field" maxlength="80" autocomplete="off">
       <label for="entry-note">Note</label>
       <input id="entry-note" class="field" maxlength="80" placeholder="For example: capo 2" autocomplete="off">
+      <label for="entry-tempo">Tempo in this setlist, BPM</label>
+      <input id="entry-tempo" class="field" type="text" inputmode="decimal" maxlength="5" autocomplete="off">
+      <p id="entry-tempo-error" class="field-error" role="alert"></p>
       <button type="button" id="entry-preset" class="button wide" data-lists="entry-preset"></button>
       <button type="button" class="button wide" data-lists="entry-remove">Remove from setlist</button>
       <div class="box-actions"><button type="button" class="button" data-close>Cancel</button><button type="submit" class="button primary">Save</button></div>
@@ -158,6 +164,21 @@
     <div class="sheet-head"><h2 id="picker-title"></h2><button class="icon-button" data-close aria-label="Close" data-icon="close"></button></div>
     <div id="picker-tools" class="sheet-tools"><label class="search"><span data-icon="search"></span><input id="picker-search" type="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off"></label></div>
     <div id="picker-list" class="sheet-list"></div>
+  </dialog>
+
+  <dialog id="song-picker-dialog" class="sheet full" aria-labelledby="song-picker-title">
+    <div class="sheet-head"><h2 id="song-picker-title">Match which song?</h2><button class="icon-button" data-close aria-label="Close" data-icon="close"></button></div>
+    <div class="sheet-tools"><label class="search"><span data-icon="search"></span><input id="song-picker-search" type="search" placeholder="Search songs or artists" aria-label="Search songs and artists" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" maxlength="80"></label></div>
+    <div id="song-picker-list" class="sheet-list"></div>
+  </dialog>
+
+  <dialog id="facts-dialog" class="box" aria-labelledby="facts-title">
+    <h2 id="facts-title">Tempo and key</h2>
+    <p id="facts-song"></p>
+    <div id="facts-tempo" class="tempo-fix"></div>
+    <div id="facts-key" class="key-fix"></div>
+    <p class="fine">Your changes stay on this phone.</p>
+    <button class="button primary big" data-close>Done</button>
   </dialog>
 
   <dialog id="import-dialog" class="box" aria-labelledby="import-title">
@@ -182,8 +203,9 @@
       <p>An unofficial app for the JBL BandBox Solo. It is not made, approved or supported by JBL or Harman. Their names are used only to say which amp it works with.</p>
       <p>Based on BandBox Studio for macOS by opethlike and contributors:<br>github.com/opethlike/bandbox-studio</p>
       <p>The song tones come from the Guitar Tone Dataset, copyright 2026 GuitarToneAdapt (guitartoneadapt.com), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changes: the amp settings, gear notes, effects and pickups were converted automatically into settings for the Solo, and the texts were shortened. GuitarToneAdapt does not endorse this app. Five more tones were made by hand. None of the converted tones has been checked by ear.</p>
+      <p>Song tempos and keys are mostly estimated from measurements of AcousticBrainz (acousticbrainz.org), for recordings found with MusicBrainz (musicbrainz.org). Both publish this data under CC0. Some are wrong: you can correct them on the song’s page and in Practice. A key is the one that sounds.</p>
       <p>Song and artist names are used only to say which tone is which.</p>
-      <p>Everything works without internet. The app talks to the amp over Bluetooth, and contacts only GitHub, to check for updates and to download one when you tap Update. You can turn the daily check off below. Your pickup choices, favourites and setlists stay on this phone, and updates keep them.</p>
+      <p>Everything works without internet. The app talks to the amp over Bluetooth, and contacts only GitHub, to check for updates and to download one when you tap Update. You can turn the daily check off below. Your pickup choices, favourites, setlists and corrected tempos and keys stay on this phone, and updates keep them.</p>
       <p>While connected, it keeps the connection when you leave the app or the screen turns off, and shows a notification if Android allows it. Swiping the app away disconnects. The sound on the amp stays as it is.</p>
       <div id="about-updates"></div>
       <h3>Licences</h3>

@@ -64,7 +64,7 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
     private static final int MAX_PACKET = 512;
     /** Far more than one shared tone needs. */
     private static final int MAX_FILE = 64 * 1024;
-    private static final Set<String> NOTES = Set.of("songs", "kept", "setlists");
+    private static final Set<String> NOTES = Set.of("songs", "kept", "setlists", "facts");
     private static final Map<String, String> TYPES = Map.of("html", "text/html", "js", "text/javascript",
             "css", "text/css", "json", "application/json", "txt", "text/plain", "woff2", "font/woff2");
 

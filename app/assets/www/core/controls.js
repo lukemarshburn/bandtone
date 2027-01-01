@@ -10,6 +10,8 @@ import * as presets from './presets.js';
 
 const SELECTION = 0x3442;
 const TOOL_READ_MS = 3000;
+const FOLLOW_MS = 900; // the longest that one step of a followed tempo can hold up the next song
+const TEMPO_OF = { drum: 'drum_bpm', metronome: 'metronome_bpm' };
 
 /** Something was sent but not confirmed, so the amp's state is now unknown. */
 export class Uncertain extends Error {}
@@ -355,6 +357,47 @@ export class Controls {
     const request = onboard.buildSet(control, value);
     const result = await this.exchange(request, (raw) => onboard.responseMatches(request, raw));
     return onboard.decodeResponse(request.response_feature, fromHex(result.matches.at(-1)));
+  }
+
+  /** Set the drum or metronome tempo, unless a loop is in the way. `loopOk`: the player has agreed to a stored loop. */
+  async matchTempo(tool, bpm, { loopOk = false } = {}) {
+    const request = onboard.buildSet(TEMPO_OF[tool], bpm);
+    const started = performance.now();
+    const state = {};
+    for (const control of looper.TEMPO_CHECKS) {
+      try { state[control] = (await this.readTool(control)).value; } catch (error) {
+        throw new Error(`The app could not check the looper, so the tempo was not changed. ${error.message}`);
+      }
+    }
+    const block = looper.tempoBlock({ ...state, verified: true, age_seconds: (performance.now() - started) / 1000 });
+    if (block && (block.firm || !loopOk)) { const error = new Error(block.text); error.loop = block.firm ? 'busy' : 'stored'; throw error; }
+    const result = await this.exchange(request, (raw) => onboard.responseMatches(request, raw));
+    return onboard.decodeResponse(request.response_feature, fromHex(result.matches.at(-1)));
+  }
+
+  /**
+   * The metronome tempo of a setlist song, after its preset was confirmed. It
+   * must never get in the way of the next song: short waits, a look at
+   * `cancelled` before every request, and a failure says nothing about the preset.
+   */
+  async followTempo(bpm, { cancelled = () => false } = {}) {
+    const request = onboard.buildSet('metronome_bpm', bpm);
+    const { link } = this;
+    const short = { reply: FOLLOW_MS };
+    const ready = () => link && this.link === link && !link.closed && !cancelled();
+    const state = { verified: true, age_seconds: 0 };
+    for (const control of looper.TEMPO_CHECKS) {
+      if (!ready()) return 'cancelled';
+      const read = onboard.buildRead(control);
+      const answer = await link.exchange(read, (raw) => onboard.responseMatches(read, raw), short);
+      if (!answer.verified) return 'failed';
+      state[control] = onboard.decodeResponse(read.response_feature, fromHex(answer.matches.at(-1))).value;
+    }
+    if (looper.tempoBlock(state)) return 'loop';
+    if (!ready()) return 'cancelled';
+    const result = await link.exchange(request, (raw) => onboard.responseMatches(request, raw), short);
+    this.settingWrites += result.setting_writes;
+    return result.verified ? 'set' : 'failed';
   }
 
   async looper(action, bars, mode) {

@@ -15,7 +15,7 @@ export const notes = bridge
   ? { load: () => bridge.loadNotes(), save: (text) => { if (!bridge.saveNotes(text)) throw new Error('Could not store the pickup choice'); } }
   : { load: () => localStorage.getItem('pickups'), save: (text) => localStorage.setItem('pickups', text) };
 
-/** Small texts on this phone: 'songs' (favourites, recent, imported), 'kept' (which presets hold a song), 'setlists'. */
+/** Small texts on this phone: 'songs' (favourites, recent, imported), 'kept' (which presets hold a song), 'setlists', 'facts' (corrected tempos and keys). */
 export const store = (name) => (bridge
   ? { load: () => bridge.loadNote(name), save: (text) => { if (!bridge.saveNote(name, text)) throw new Error('Could not store this'); } }
   : { load: () => localStorage.getItem(name), save: (text) => localStorage.setItem(name, text) });

@@ -1,14 +1,17 @@
 // Setlists and play mode. Switching songs is one guarded preset load; whole
 // tones are never sent from here.
 import * as android from './android.js';
+import { keySpoken, keyText } from './core/keys.js';
 import { PICKUPS } from './core/pickups.js';
 import { Player, Setlists, statusOf } from './core/setlists.js';
+import { forAmp, typedBpm } from './core/tempo.js';
 import { $, dots, esc, fillField, icon, pageHead, plural, put, sleep, switchRow, where } from './view.js';
 
 const TROUBLE = { gone: 'Its preset is not on this amp. Tap to choose one.', renamed: 'Its preset has another name now. Tap to choose one.' };
 
 const NOTICE = 400; // ms that a switch stays visible at least; the amp is often faster
 const GLOW = 900; // ms that the new song stands out
+const FOLLOW_AFTER = 450; // ms on a song before the metronome follows it, so that browsing sends nothing
 
 export function createSetlists(app) {
   const { panel, snapshot, ask, notify, openName, displayName, isUser } = app;
@@ -21,6 +24,7 @@ export function createSetlists(app) {
   let beside = null; // the songs on the two buttons when that switch began
   let glow;
   let inDemo = false;
+  let following = null; // the song whose tempo the metronome is taking over: { entry, text }
   let resume = null; // play mode to return to after the connection was lost
 
   const pickup = (state, entry) => (statusOf(entry, state.presets) === 'ok' ? PICKUPS.find((p) => p.position === state.pickups[entry.preset_id]) : undefined);
@@ -59,6 +63,7 @@ export function createSetlists(app) {
     const songs = entries.length ? `${start}<ol class="songs entries">${entries.map((e, i) => entryRow(e, i, entries.length, state)).join('')}</ol>` : '<p class="empty">No songs yet.</p>';
     return `${pageHead(list.name, plural(entries.length, 'song'))}${songs}
       <button class="button wide${entries.length ? '' : ' primary'}" data-lists="add">Add songs</button>
+      ${entries.length ? `<button class="switch follow" role="switch" aria-checked="${!!list.follow}" data-lists="follow" data-focus="follow"><span>Set metronome tempo with each song<small>In play mode. It does not start the metronome.</small></span><i></i></button>` : ''}
       <div class="row-actions list-tools"><button class="button" data-lists="rename">Rename</button><button class="button" data-lists="duplicate">Duplicate</button><button class="button" data-lists="delete">Delete</button>${android.available ? '<button class="button" data-lists="share">Share</button>' : ''}</div>`;
   }
 
@@ -136,11 +141,38 @@ export function createSetlists(app) {
     if (!player) return;
     player = null;
     switching = null;
+    following = null;
     $('#stage-now').classList.remove('confirmed');
     android.keepAwake(false);
   }
 
   const followStage = () => $('#stage-list [aria-current]')?.scrollIntoView({ block: 'nearest' });
+
+  const bpmText = (bpm) => `${Math.round(bpm)} BPM`;
+
+  /**
+   * After a song is confirmed: give the metronome its tempo, when the setlist
+   * says so. This runs on its own. The next song does not wait for it to finish,
+   * and whatever happens here, the song itself stays loaded.
+   */
+  async function follow(entry) {
+    if (!setlists.get(player.listId)?.follow) return;
+    const mine = { entry: entry.id, text: '' };
+    following = mine;
+    await sleep(FOLLOW_AFTER);
+    if (following !== mine) return;
+    const { tempo } = app.factsOf(entry);
+    const { bpm, problem } = tempo ? forAmp(tempo.bpm) : {};
+    if (!tempo) mine.text = 'No tempo known';
+    else if (problem) mine.text = `${bpm} BPM is out of range`;
+    else {
+      const result = await panel.followTempo(bpm, { cancelled: () => following !== mine });
+      if (result === 'set') app.toolRead('metronome_bpm', { control: 'metronome_bpm', value: bpm, unit: 'bpm' });
+      else if (result === 'failed') app.toolRead('metronome_bpm', null);
+      mine.text = { set: `Metronome ${bpm} BPM`, loop: 'Looper in use, tempo kept', failed: 'Tempo not confirmed' }[result] ?? '';
+    }
+    if (following === mine) renderStage();
+  }
 
   function renderNow(state, current, pending) {
     const { entries } = player;
@@ -151,8 +183,10 @@ export function createSetlists(app) {
     }
     const onAmp = pending || !state.uncertain && state.current?.preset_id === current.preset_id;
     const position = pickup(state, current);
-    put($('#stage-now'), `<p class="stage-label">${entries.indexOf(current) + 1} of ${entries.length}${onAmp ? '' : ' · not on the amp now'}</p><h2>${esc(current.title)}</h2>
-      ${position ? `<div class="stage-pickup">${switchRow(position.position)}<p><b>${position.position}</b> ${position.name}</p></div>` : ''}${current.note ? `<p class="stage-note">${esc(current.note)}</p>` : ''}`);
+    const { tempo, key } = app.factsOf(current);
+    const sounding = key ? `<span class="stage-key"><span class="unseen">Key: ${keySpoken(key.key)}</span><span aria-hidden="true">${keyText(key.key)}</span></span>` : '';
+    put($('#stage-now'), `<p class="stage-label">${entries.indexOf(current) + 1} of ${entries.length}${tempo ? ` · ${bpmText(tempo.bpm)}` : ''}${onAmp ? '' : ' · not on the amp now'}</p><h2>${esc(current.title)}</h2>
+      ${position ? `<div class="stage-pickup">${switchRow(position.position)}<p><span><b>${position.position}</b> ${position.name}</span>${sounding}</p></div>` : sounding}${current.note ? `<p class="stage-note">${esc(current.note)}</p>` : ''}`);
   }
 
   // The song's name as large as it fits, without breaking a word.
@@ -163,11 +197,16 @@ export function createSetlists(app) {
     if (!title || key === title.dataset.fit || !box.clientHeight) return;
     title.dataset.fit = key;
     title.classList.remove('tight');
+    // The title goes first: the key is shown only where it costs no size.
+    const sounding = box.querySelector('.stage-key');
+    if (sounding) sounding.hidden = true;
+    const done = () => { if (sounding) { sounding.hidden = false; if (box.scrollHeight > box.clientHeight || sounding.scrollWidth > sounding.clientWidth + 1) sounding.hidden = true; } };
     for (let size = 120; size >= 32; size -= 4) {
       title.style.setProperty('--fit', `${size}px`);
-      if (box.scrollHeight <= box.clientHeight && title.scrollWidth <= title.clientWidth) return;
+      if (box.scrollHeight <= box.clientHeight && title.scrollWidth <= title.clientWidth) { done(); return; }
     }
     title.classList.add('tight');
+    done();
   }
   window.addEventListener('resize', () => { if (player) fitTitle(); });
 
@@ -185,7 +224,7 @@ export function createSetlists(app) {
 
     $('#stage-status').className = `stage-status${pending ? ' pending' : failed ? ' failed' : ''}`;
     const ready = current && !state.uncertain && state.current?.preset_id === current.preset_id;
-    put($('#stage-status'), pending ? `<span class="spinner"></span><span>Switching to <b>${esc(pending.title)}</b></span>` : failed ? `${icon('warning')}<span>${esc(failed.title)} was not loaded. ${esc(player.failed.message)}</span>` : ready ? `${icon('check')}<span>On the amp</span>` : '');
+    put($('#stage-status'), pending ? `<span class="spinner"></span><span>Switching to <b>${esc(pending.title)}</b></span>` : failed ? `${icon('warning')}<span>${esc(failed.title)} was not loaded. ${esc(player.failed.message)}</span>` : ready ? `${icon('check')}<span>On the amp${following?.entry === current.id && following.text ? ` · ${following.text}` : ''}</span>` : '');
 
     $('#stage-dialog').classList.toggle('switching', !!pending);
     const { previous, next, skipped } = around(current);
@@ -224,6 +263,7 @@ export function createSetlists(app) {
       if (mine.failed?.entry === to) android.haptic('reject');
       return;
     }
+    following = null;
     android.haptic('tick');
     const mark = { from, to, button };
     switching = mark;
@@ -235,6 +275,7 @@ export function createSetlists(app) {
     renderStage();
     android.haptic(ok ? 'confirm' : 'reject');
     if (!ok) return;
+    void follow(mine.entries.find((e) => e.id === to));
     followStage();
     const now = $('#stage-now').classList;
     now.remove('confirmed');
@@ -264,7 +305,8 @@ export function createSetlists(app) {
       if (!await ask('Delete this setlist?', `“${setlists.get(open).name}” is removed from this phone. The presets on the amp stay as they are.`, 'Delete')) return;
       if (change(() => setlists.remove(open))) show(null);
     },
-    share: () => android.share(setlists.share(open, snapshot().pickups)),
+    share: () => android.share(setlists.share(open, snapshot().pickups, app.corrected)),
+    follow: () => { change(() => setlists.setFollow(open, !setlists.get(open).follow)); app.render(); },
     add: () => pick({ title: 'Add songs', presets: true, picked: (id) => {
       const preset = presetOf(id);
       if (!change(() => setlists.add(open, preset, displayName(preset)))) return;
@@ -279,6 +321,10 @@ export function createSetlists(app) {
       const entry = setlists.entry(open, editing);
       fillField($('#entry-title'), entry.title);
       fillField($('#entry-note'), entry.note);
+      fillField($('#entry-tempo'), entry.tempo ? String(entry.tempo) : '');
+      const { songTempo } = app.factsOf(entry);
+      $('#entry-tempo').placeholder = songTempo ? `The song’s: ${Math.round(songTempo.bpm)}` : 'Not known';
+      $('#entry-tempo-error').textContent = '';
       showEntryPreset();
       $('#entry-dialog').showModal();
     },
@@ -295,7 +341,10 @@ export function createSetlists(app) {
 
   $('#entry-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    change(() => setlists.edit(open, editing, { title: $('#entry-title').value, note: $('#entry-note').value }));
+    const text = $('#entry-tempo').value.trim();
+    const tempo = typedBpm(text);
+    if (text && !tempo) { $('#entry-tempo-error').textContent = 'Type a tempo from 20 to 400 BPM, or leave it empty.'; $('#entry-tempo').focus(); return; }
+    change(() => setlists.edit(open, editing, { tempo, title: $('#entry-title').value, note: $('#entry-note').value }));
     $('#entry-dialog').close();
     app.render();
   });
@@ -308,6 +357,14 @@ export function createSetlists(app) {
 
   return {
     render, renderStage, addPreset,
+    /** The setlist song whose preset is on the amp now, or null. */
+    onAmp(state) {
+      const { place } = setlists;
+      const entry = place && setlists.entry(place.list, place.entry);
+      return entry && state.current?.preset_id === entry.preset_id && statusOf(entry, state.presets) === 'ok' ? entry : null;
+    },
+    /** Throws when the phone cannot store it. */
+    setTempo(entryId, tempo) { setlists.edit(setlists.place.list, entryId, { tempo }); },
     up() { if (open === null) return false; open = null; return true; },
     click(d, button) { void DO[d.lists](d, button); },
     presetRenamed(id, before, after) { change(() => setlists.presetRenamed(id, before, after)); },

@@ -2,12 +2,15 @@
 // Trying a tone only makes unsaved changes. Keeping it always makes a new preset.
 import * as android from './android.js';
 import { Library, plain, songKey, toneNames } from './core/library.js';
+import { keySpoken, keyText, tuningNote } from './core/keys.js';
 import { PICKUPS } from './core/pickups.js';
 import { KeptTones, Songbook } from './core/songbook.js';
-import { isSetlist, readMessage } from './core/setlists.js';
+import { isSetlist, readMessage, statusOf } from './core/setlists.js';
+import { SongFacts, songInUse } from './core/tempo.js';
 import { blocksOf, describe, LABELS, PARTS, readShared, shareText, SLOTS, tweak } from './core/tones.js';
 import { createSetlists } from './setlists.js';
 import { guitar } from './guitar.js';
+import { createMatch } from './match.js';
 import { $, backButton, esc, extend, fillField, icon, pageHead, put, switchRow, where } from './view.js';
 
 const ABOUT = { hand: 'Set by hand for the Solo.', ear: 'Set for the Solo and checked by ear.', researched: 'Based on the sources listed below.',
@@ -22,7 +25,8 @@ export function createSongs(app) {
   const library = new Library([]);
   let songbook = new Songbook(undefined, effects);
   let kept = new KeptTones();
-  const setlists = createSetlists({ ...app, keptPresets: () => kept.on(snapshot().presets), tried: () => ended() });
+  let facts = new SongFacts(); // tempos and keys
+  const setlists = createSetlists({ ...app, keptPresets: () => kept.on(snapshot().presets), tried: () => ended(), factsOf: (entry) => factsOf(entry), corrected: (entry) => corrected(songOfEntry(snapshot(), entry)) });
   const ui = { browse: null, key: null, id: null, scroll: 0, shown: PAGE };
   // The tone that is on the amp as unsaved changes: { id, key, base, state, changed }.
   // base is the preset it was tried on; state is 'ok', or 'partial' after a problem.
@@ -39,6 +43,49 @@ export function createSongs(app) {
   const keptAnywhere = (state, key) => kept.on(state.presets).some((k) => k.key === key);
   /** The preset on the amp is a kept copy of this tone. */
   const playing = (state, tone) => state.editable && keptAs(state, tone).some((k) => k.preset_id === state.current?.preset_id);
+
+  // ---- Tempo and key ----
+
+  const keptSong = (state, presetId) => { const key = kept.on(state.presets).find((k) => k.preset_id === presetId)?.key; return key && songOf(key) ? key : null; };
+  /** The library song of a setlist entry: the one its preset was kept from, or the only one with that title. */
+  function songOfEntry(state, entry) {
+    const linked = statusOf(entry, state.presets) === 'ok' && keptSong(state, entry.preset_id);
+    return linked || library.only(entry.title)?.key || null;
+  }
+  /** A song and, when it is played from a setlist, its entry there. The entry's own tempo comes first. */
+  function factsOf(entry, song = songOfEntry(snapshot(), entry)) {
+    const tones = songOf(song)?.tones ?? [];
+    const tempo = facts.tempo(song, tones.find((t) => t.tempo)?.tempo);
+    return { song, tempo: entry?.tempo ? { bpm: entry.tempo, label: 'setlist' } : tempo, songTempo: tempo, key: facts.key(song, entry?.key ?? tones.find((t) => t.key_name)?.key_name) };
+  }
+  /** What the player has corrected, for sharing. */
+  const corrected = (song) => ({ ...(facts.isOwn(song, 'bpm') && { tempo: facts.tempo(song).bpm }), ...(facts.isOwn(song, 'key') && { key: facts.key(song).key }) });
+
+  const match = createMatch(app, {
+    /** Which sound is on the amp, as text. */
+    sound: (state) => `${trial?.id ?? ''}|${state.current?.preset_id ?? ''}`,
+    inUse(state, picked) {
+      const entry = setlists.onAmp(state);
+      return songInUse({ picked, tried: trial && songOf(trial.key) ? trial.key : null, kept: state.current && keptSong(state, state.current.preset_id), entry, entrySong: entry && songOfEntry(state, entry) });
+    },
+    describe({ song, entry }) {
+      const known = factsOf(entry, song);
+      const inList = entry && (entry.tempo || !song);
+      const own = inList ? !!entry.tempo : facts.isOwn(song, 'bpm');
+      const bundled = new SongFacts({ songs: Object.fromEntries(facts.bundled.has(song) ? [[song, facts.bundled.get(song)]] : []) });
+      const shared = songOf(song)?.tones.find((t) => t.tempo || t.key_name);
+      return { id: `${song ?? ''}|${entry?.id ?? ''}`, title: songOf(song)?.song ?? entry.title, artist: songOf(song)?.artist ?? '', ...known, own, ownKey: facts.isOwn(song, 'key'),
+        without: inList ? known.songTempo : bundled.tempo(song, shared?.tempo), keyWithout: bundled.key(song, shared?.key_name),
+        set: (bpm) => (inList ? setlists.setTempo(entry.id, bpm) : facts.setTempo(song, bpm)), reset: () => (inList ? setlists.setTempo(entry.id, null) : facts.setTempo(song, null)) };
+    },
+    setKey: (song, key) => facts.setKey(song, key),
+    shown: () => ui.key,
+    choices(query) {
+      if (plain(query)) return { title: '', items: library.search(query) };
+      const keys = new Set([...kept.on(snapshot().presets).map((k) => k.key), ...songbook.recent, ...songbook.favourites]);
+      return { title: 'Your songs', items: [...keys].map(songOf).filter(Boolean) };
+    },
+  });
 
   // ---- Lists ----
 
@@ -138,6 +185,8 @@ export function createSongs(app) {
     const song = songOf(ui.key);
     const tone = currentTone();
     const names = toneNames(song, PARTS);
+    const known = factsOf(null, song.key);
+    const tuned = known.key && tuningNote(known.key.key, facts.tunedDown(song.key));
     const favourite = songbook.isFavourite(song.key);
     const converted = ['researched', 'estimated'].includes(tone.label);
     const choice = PICKUPS.find((p) => p.position === tone.pickup);
@@ -151,7 +200,7 @@ export function createSongs(app) {
     const recipe = [['Amp', tone.blocks.AMP?.[0]], ['Cabinet', tone.blocks.CAB?.[0]], ['Effects', effectsOn.join(', ') || 'None']].filter(([, text]) => text);
     put($('#song-head'), `<div class="page-bar">${backButton}<button class="icon-button push" data-songs="favourite" data-focus="favourite" aria-pressed="${favourite}" aria-label="Favourite">${icon('favourite', favourite)}</button>${android.available ? `<button class="icon-button" data-songs="share" data-focus="share" aria-label="Share this tone">${icon('share')}</button>` : ''}</div>
       <div class="guitar-stage">${guitar({ position: tone.pickup, id: 'song-' })}</div>
-      <h1>${esc(song.song)}</h1><p class="artist">${esc(song.artist)}</p>
+      <div class="song-name"><h1>${esc(song.song)}</h1>${known.key ? `<span class="song-key"><span class="unseen">Key: ${keySpoken(known.key.key)}</span><span aria-hidden="true">${keyText(known.key.key)}</span></span>` : ''}</div><p class="artist">${esc(song.artist)}</p>${match.line(song.key)}${tuned ? `<p class="fine tuned">${tuned}</p>` : ''}
       ${song.tones.length > 1 ? `<div class="segments parts" role="group" aria-label="Part">${song.tones.map((t, i) => `<button data-tone="${esc(t.id)}" data-focus="tone-${i}" aria-pressed="${t === tone}">${esc(names[i])}</button>`).join('')}</div>` : ''}
       <div class="set-switch"><h2>Set your pickup switch to <b>${tone.pickup}</b></h2><div class="set-row">${switchRow(tone.pickup)}<strong>${choice.name}</strong></div>${tone.tip ? `<p class="fine">${esc(tone.tip)}</p>` : ''}</div>`);
     put($('#tone-actions'), actions(state, tone));
@@ -356,7 +405,8 @@ export function createSongs(app) {
     const state = snapshot();
     const live = state.editable && (trial?.id === tone.id && trial.state === 'ok' || playing(state, tone));
     // Share what is heard, including quick changes.
-    android.share(shareText({ ...tone, song: songOf(ui.key).song }, live ? blocksOf(effects, state.current) : tone.blocks));
+    const { tempo = tone.tempo, key = tone.key_name } = corrected(ui.key);
+    android.share(shareText({ ...tone, song: songOf(ui.key).song, tempo, key_name: key }, live ? blocksOf(effects, state.current) : tone.blocks));
   }
 
   function addImport(text) {
@@ -410,6 +460,7 @@ export function createSongs(app) {
     playing: () => setlists.playing(),
     askKeep: () => DO.keep(),
     stage: () => setlists.renderStage(),
+    renderMatch: (state, group) => match.renderPractice(state, group),
     /** The tone that is on the amp but not saved, for the dock. */
     trial: () => (trial ? { ...trial, song: songOf(trial.key)?.song ?? '' } : null),
     touched: () => { if (trial) trial.changed = true; },
@@ -420,6 +471,9 @@ export function createSongs(app) {
     },
     async start() {
       library.addAll(await (await fetch('tones/library.json')).json());
+      let bundled = {};
+      try { bundled = await (await fetch('tones/facts.json')).json(); } catch { /* Songs work without tempos. */ }
+      facts = new SongFacts(bundled, android.store('facts'));
       songbook = new Songbook(android.store('songs'), effects);
       library.addAll(songbook.imported);
     },
@@ -427,6 +481,7 @@ export function createSongs(app) {
     connected(demo) {
       kept = new KeptTones(demo ? undefined : android.store('kept'));
       trial = null;
+      match.forget();
       setlists.connected(demo);
     },
     disconnected: (unexpected) => { trial = null; setlists.disconnected(unexpected); },
@@ -435,6 +490,7 @@ export function createSongs(app) {
     click(button) {
       const d = button.dataset;
       if (d.lists) setlists.click(d, button);
+      else if (d.match) match.click(d);
       else if (d.songs) void DO[d.songs]();
       else if (d.song) open(d.song);
       else if (d.tone) { ui.id = d.tone; app.render(); }

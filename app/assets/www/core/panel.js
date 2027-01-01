@@ -94,6 +94,16 @@ export class Panel {
     }
   }
 
+  /**
+   * Let the metronome follow a setlist. Not an action: it runs beside them, so
+   * `busy` stays off and the next song is never refused. Returns 'set', 'loop',
+   * 'failed' or 'cancelled', and never throws.
+   */
+  async followTempo(bpm, options) {
+    if (!this.state.connected) return 'cancelled';
+    try { return await this.controls.followTempo(bpm, options); } catch { return 'failed'; }
+  }
+
   keepLive() { if (this.controls.preview) this.state.current = structuredClone(this.controls.preview); }
 }
 
@@ -181,6 +191,7 @@ const ACTIONS = {
     if (control === 'tuner_enabled') throw new Error('Open the tuner on the amp itself');
     return this.controls.setTool(control, value);
   },
+  async matchTempo(tool, bpm, options) { return this.controls.matchTempo(tool, bpm, options); },
   async looper(action, bars, mode) {
     if (!['start_recording', 'stop_recording', 'set_bars'].includes(action)) throw new Error('Unknown looper action');
     return this.controls.looper(action, bars, mode);

@@ -36,6 +36,21 @@ export function buildRecordingStart(state) {
   return request('looper_record_start', 0x3140, 1);
 }
 
+// A new tempo does not fit a loop that was recorded at the old one.
+export const TEMPO_CHECKS = ['looper_recording_state', 'looper_playback', 'looper_recorded_length', 'looper_layer_count'];
+/**
+ * Why the drum or metronome tempo should not change now, or null. `firm` means
+ * that the loop is in use; otherwise the player may decide.
+ */
+export function tempoBlock(state) {
+  fresh(state);
+  const recording = known(state, 'looper_recording_state', 0, 6);
+  if ([1, 2, 3].includes(recording)) return { firm: true, text: 'The looper is recording. Stop it first, then set the tempo.' };
+  if ([1, 3].includes(known(state, 'looper_playback', 0, 3))) return { firm: true, text: 'A loop is playing, and a new tempo would no longer fit it. Stop the loop first.' };
+  if (known(state, 'looper_recorded_length', 0, 65535) || known(state, 'looper_layer_count', 0, 255)) return { firm: false, text: 'There is a loop on the amp. It keeps its own tempo, so the new one may not fit it.' };
+  return null;
+}
+
 export function buildRecordingStop(state) {
   fresh(state);
   if (![1, 2, 3].includes(known(state, 'looper_recording_state', 0, 6))) throw new Error('The looper is not recording');

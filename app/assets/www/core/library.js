@@ -89,6 +89,12 @@ export class Library {
   }
 
   get(key) { return this.songs.get(key); }
+  /** The song with exactly this title, or null when there is none or more than one. */
+  only(title) {
+    const wanted = plain(splitVersion(String(title)).name);
+    const found = wanted ? [...this.songs.values()].filter((s) => s.find.title === wanted) : [];
+    return found.length === 1 ? found[0] : null;
+  }
   tone(id) { for (const song of this.songs.values()) { const tone = song.tones.find((t) => t.id === id); if (tone) return tone; } return null; }
 
   search(text, limit = 40) {

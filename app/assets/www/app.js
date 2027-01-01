@@ -62,6 +62,7 @@ let session = null; // { link, stop } while connected
 let connecting = null; // null, or { text, devices }
 const ui = { tab: 'songs', group: 'drum', slotId: 3, filter: 'all', pickups: false, problem: null };
 let working = 0; // operations that run() has started, which may take several steps
+const AMP_TEMPO = ['drum_bpm', 'metronome_bpm'];
 const drafts = { values: new Map(), models: new Map(), tools: new Map(), volume: null };
 const readings = { tools: new Map(), volume: null };
 
@@ -380,7 +381,7 @@ function readingText(name) {
 function toolRow(name) {
   const schema = settingSchema(name);
   const reading = readings.tools.get(name);
-  const head = `<div class="tool-head"><label for="tool-${name}">${LABELS[name]}</label><span>${esc(readingText(name))}</span></div>`;
+  const head = `<div class="tool-head"><label for="tool-${name}">${AMP_TEMPO.includes(name) ? 'Tempo on the amp' : LABELS[name]}</label><span>${esc(readingText(name))}</span></div>`;
   if (!schema) return `<div class="tool">${head}</div>`;
   const button = (value, text) => `<button data-request data-set="${name}" data-value="${value}" data-focus="${name}-${value}" aria-pressed="${reading?.value === value}">${text}</button>`;
   if (schema.type === 'boolean') return `<div class="tool">${head}<div class="segments state" role="group" aria-label="${LABELS[name]}">${button(false, 'Off')}${button(true, 'On')}</div></div>`;
@@ -405,9 +406,13 @@ function toolRow(name) {
 function renderPractice() {
   const { group } = ui;
   $$('[data-group]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === group)));
+  songs.renderMatch(snapshot(), group);
+  // On and off stay next to the Match button.
+  const power = group === 'drum' || group === 'metronome' ? `${group}_enabled` : '';
+  put($('#match-power'), power ? toolRow(power) : '');
   const recorder = group !== 'looper' ? '' : `<div class="row-actions"><button class="button record" data-request data-focus="record" data-looper="start_recording"><i></i>Record new loop</button><button class="button" data-request data-focus="stop" data-looper="stop_recording">Stop recording</button></div><p class="fine">Recording needs an empty, stopped looper, with the drums and metronome off. It continues until you stop it.</p>`;
   const bars = group !== 'looper' ? '' : `<div class="tool"><div class="tool-head"><span class="label">Loop length</span></div><div class="tool-row bars"><span class="select"><select id="bars" class="field" data-input aria-label="Bars">${METRONOME_BARS.map((n) => `<option value="${n}"${n === 4 ? ' selected' : ''}>${plural(n, 'bar')}</option>`).join('')}</select>${icon('down')}</span><span class="select"><select id="bars-mode" class="field" data-input aria-label="With"><option value="drum">with drums</option><option value="metronome">with metronome</option></select>${icon('down')}</span><button class="button" data-request data-focus="bars" data-looper="set_bars">Set</button></div><p class="fine">Start the drums or the metronome first. The looper must be empty. Drums need at least ${DRUM_BARS[0]} bars.</p></div>`;
-  $('#practice').innerHTML = `<p class="about-tool">${TOOLS[group].about}</p>${recorder}${TOOLS[group].controls.map(toolRow).join('')}${bars}<button class="button wide" data-request data-focus="read-group" data-do="readGroup">Read these settings again</button>`;
+  $('#practice').innerHTML = `${power ? '' : `<p class="about-tool">${TOOLS[group].about}</p>`}${recorder}${TOOLS[group].controls.filter((n) => n !== power).map(toolRow).join('')}${bars}<button class="button wide" data-request data-focus="read-group" data-do="readGroup">Read these settings again</button>`;
 }
 
 function renderPresets(state) {
@@ -685,7 +690,7 @@ document.addEventListener('click', (event) => {
   if (!button) { if (event.target.closest('summary')) tick(); return; }
   if (isOff(button)) return;
   const d = button.dataset;
-  if (d.lists !== 'go') tick(); // play mode decides for itself whether it takes a tap
+  if (d.lists !== 'go' && d.tap === undefined) tick(); // play mode and the tap pad do this themselves
   if (button.classList.contains('menu-item')) $('#menu-dialog').close();
   if (d.close !== undefined) button.closest('dialog').close();
   else if (BUTTONS[button.id]) void BUTTONS[button.id]();
@@ -765,6 +770,11 @@ async function start() {
   effects = new Effects(await (await fetch('core/effect_catalog.json')).json());
   panel = new Panel(effects, new PickupNotes());
   songs = createSongs({ effects, panel, snapshot, run, ask, notify, render, load, openName, clearDrafts, draftCount, confirmLoss, displayName, isUser, showTab, tab: () => ui.tab,
+    /** The open practice tool, and with a name: open that one. */
+    practice: (group) => { if (group) ui.group = group; return { group: ui.group }; },
+    reading: (name) => readings.tools.get(name),
+    /** What the amp confirmed for a tool, or null when that is no longer known. */
+    toolRead: (name, reading) => { if (reading) readings.tools.set(name, reading); else readings.tools.delete(name); drafts.tools.delete(name); },
     blockNames: Object.fromEntries(Object.entries(BLOCKS).map(([key, [, name]]) => [key, name])) });
   await songs.start();
   panel.onChange = render;

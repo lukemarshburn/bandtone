@@ -14,6 +14,12 @@ Changes: amp settings, gear notes, effects and pickups were converted automatica
 
 Song and artist names only say which tone is which. The app contains no recordings, lyrics, tablature or artwork.
 
+## AcousticBrainz and MusicBrainz
+
+Song tempos and keys are estimated from measurements of [AcousticBrainz](https://acousticbrainz.org), a project of the Music Technology Group of Universitat Pompeu Fabra and the MetaBrainz Foundation, for recordings that were found with [MusicBrainz](https://musicbrainz.org). AcousticBrainz data and the core data of MusicBrainz are in the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Retrieved on 2026-12-31. [How it was done](docs/song-tempos.md). Neither project endorses this app.
+
+Some tempos and keys were checked one by one against published sheet music and encyclopedia articles. Only the plain facts are used; the links are in [song-references.json](tools/data/song-references.json).
+
 ## Instrument Sans
 
 The typeface is [Instrument Sans](https://github.com/Instrument/instrument-sans), copyright 2022 The Instrument Sans Project Authors, under the SIL Open Font License 1.1. Two subsets are bundled in `app/assets/www/fonts`. The full licence is in [licences.txt](app/assets/www/licences.txt), which the app shows under About.

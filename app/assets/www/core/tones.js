@@ -3,7 +3,9 @@
 // that the catalogue does not allow can never become a request.
 import { floatBytes, integer, toHex } from './bytes.js';
 import { modelIdOf } from './effects.js';
+import { cleanKey } from './keys.js';
 import { PICKUPS } from './pickups.js';
+import { cleanBpm } from './tempo.js';
 
 export const SLOTS = ['GAT', 'COM', 'WAH', 'AMP', 'CAB', 'MOD', 'DLY', 'RVB']; // index = slot ID
 export const LABELS = { hand: 'Hand-made', ear: 'Checked by ear', researched: 'Researched', estimated: 'Estimated', imported: 'Imported' };
@@ -121,10 +123,10 @@ export function cleanText(value, max) {
 }
 
 export function shareText(tone, blocks = tone.blocks) {
-  const { song, artist, part, pickup, tip, cannot, label } = tone;
+  const { song, artist, part, pickup, tip, cannot, label, tempo, key_name } = tone;
   const credit = ['researched', 'estimated'].includes(label)
     ? 'Adapted from the Guitar Tone Dataset by GuitarToneAdapt (https://guitartoneadapt.com), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)' : tone.credit;
-  return `${song} by ${artist}: a BandBox Solo guitar tone for BandTone. Copy this whole message and import it in the app.\n\n${JSON.stringify({ ...SHARE, song, artist, part, pickup, tip, cannot, credit, blocks })}`;
+  return `${song} by ${artist}: a BandBox Solo guitar tone for BandTone. Copy this whole message and import it in the app.\n\n${JSON.stringify({ ...SHARE, song, artist, part, pickup, tip, cannot, credit, tempo, key: key_name, blocks })}`;
 }
 
 /** Read shared text. Everything in it is untrusted; the result is rebuilt field by field. */
@@ -148,5 +150,10 @@ export function readShared(effects, text) {
     tip: cleanText(data.tip, 300), cannot: (Array.isArray(data.cannot) ? data.cannot : []).slice(0, 8).map((c) => cleanText(c, 160)).filter(Boolean),
     credit: cleanText(data.credit, 240), blocks,
   };
+  // Optional. Anything odd is left out, without refusing the tone.
+  const tempo = cleanBpm(data.tempo);
+  const key_name = cleanKey(data.key); // tone.key is the library's name for the song
+  if (tempo) tone.tempo = tempo;
+  if (key_name) tone.key_name = key_name;
   return { tone, lowered: asked > limit };
 }

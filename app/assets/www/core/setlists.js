@@ -1,6 +1,8 @@
 // Setlists: ordered songs that point at presets saved on the amp. They live on
 // this phone; nothing here can change a preset. An entry keeps the preset's ID
 // and name, because the amp can give an old ID to a new preset.
+import { cleanKey } from './keys.js';
+import { cleanBpm } from './tempo.js';
 import { cleanText } from './tones.js';
 
 const VERSION = 1;
@@ -13,7 +15,13 @@ function readEntry(raw, id) {
   const title = cleanText(raw?.title, LIMIT.title);
   if (!title) return null;
   const preset_name = typeof raw.preset_name === 'string' ? raw.preset_name.slice(0, 255) : '';
-  return { id, preset_id: whole(raw.preset_id, 254) ? raw.preset_id : 0, preset_name, title, note: cleanText(raw.note, LIMIT.note) };
+  const entry = { id, preset_id: whole(raw.preset_id, 254) ? raw.preset_id : 0, preset_name, title, note: cleanText(raw.note, LIMIT.note) };
+  // Optional, and missing in setlists from before 0.3.0. Without them the song's own are used.
+  const tempo = cleanBpm(raw.tempo);
+  const key = cleanKey(raw.key);
+  if (tempo) entry.tempo = tempo;
+  if (key) entry.key = key;
+  return entry;
 }
 
 /** `store` has load() -> text or null, and save(text), which throws on failure. */
@@ -43,7 +51,7 @@ export class Setlists {
         const entry = entryId && readEntry(e, entryId);
         return entry ? [entry] : [];
       });
-      this.lists.push({ id, name, entries });
+      this.lists.push({ id, name, entries, ...(raw.follow === true && { follow: true }) });
     }
     this.nextId = Math.max(0, ...used) + 1;
     if (this.entry(data.place?.list, data.place?.entry)) this.place = { list: data.place.list, entry: data.place.entry };
@@ -64,12 +72,12 @@ export class Setlists {
     return result;
   }
 
-  create(name, entries = []) {
+  create(name, entries = [], follow = false) {
     const clean = cleanText(name, LIMIT.name);
     if (!clean) throw new Error('Type a name first.');
     return this.change((next) => {
       if (next.lists.length >= LIMIT.lists) throw new Error(`You can have ${LIMIT.lists} setlists. Delete one first.`);
-      const made = { id: next.nextId++, name: clean, entries: entries.map((e) => ({ ...e, id: next.nextId++ })) };
+      const made = { id: next.nextId++, name: clean, entries: entries.map((e) => ({ ...e, id: next.nextId++ })), ...(follow && { follow: true }) };
       next.lists.push(made);
       return made.id;
     });
@@ -83,8 +91,11 @@ export class Setlists {
 
   duplicate(id) {
     const source = this.get(id);
-    return this.create(`${source.name.slice(0, LIMIT.name - 5)} copy`, source.entries);
+    return this.create(`${source.name.slice(0, LIMIT.name - 5)} copy`, source.entries, source.follow);
   }
+
+  /** Whether the metronome takes the tempo of each song in play mode. Off unless the player turns it on. */
+  setFollow(id, on) { this.change((next) => { const list = next.lists.find((l) => l.id === id); if (on) list.follow = true; else delete list.follow; }); }
 
   remove(id) { this.change((next) => { next.lists = next.lists.filter((l) => l.id !== id); }); }
 
@@ -98,11 +109,13 @@ export class Setlists {
     });
   }
 
-  edit(id, entryId, { title, note, preset }) {
+  /** A tempo of null takes the entry's own tempo away, so the song's is used again. */
+  edit(id, entryId, { title, note, preset, tempo }) {
     this.change((next) => {
       const entry = next.lists.find((l) => l.id === id).entries.find((e) => e.id === entryId);
       if (title !== undefined) entry.title = cleanText(title, LIMIT.title) || entry.title;
       if (note !== undefined) entry.note = cleanText(note, LIMIT.note);
+      if (tempo !== undefined) { const bpm = cleanBpm(tempo); if (bpm) entry.tempo = bpm; else delete entry.tempo; }
       if (preset) Object.assign(entry, { preset_id: preset.preset_id, preset_name: preset.name });
     });
   }
@@ -137,9 +150,10 @@ export class Setlists {
 
   // ---- Sharing. Presets are not included: they are only on the amp. ----
 
-  share(id, pickups) {
+  /** `facts(entry)` may add { tempo, key } that the player has corrected. */
+  share(id, pickups, facts = () => ({})) {
     const { name, entries } = this.get(id);
-    const data = { ...SHARE, name, entries: entries.map((e) => ({ title: e.title, note: e.note, preset_name: e.preset_name, pickup: pickups[e.preset_id] })) };
+    const data = { ...SHARE, name, entries: entries.map((e) => ({ title: e.title, note: e.note, preset_name: e.preset_name, pickup: pickups[e.preset_id], ...facts(e), ...(e.tempo && { tempo: e.tempo }), ...(e.key && { key: e.key }) })) };
     return `${name}: a setlist for BandTone. Copy this whole message and import it in the app. The sounds are not included.\n\n${JSON.stringify(data)}`;
   }
 
