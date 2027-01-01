@@ -10,6 +10,8 @@ const SIZES = { '412x915': [412, 915], '360x740': [360, 740], landscape: [915, 4
 const shot = async (name) => { if (process.env.SHOTS) await page.shot(`${process.env.SHOTS}/${name}.png`); };
 const check = async (where) => {
   assert.deepEqual(await page.layout(), [], where);
+  assert.deepEqual(await page.contrast(), [], where);
+  assert.deepEqual(await page.clipped(), [], where);
   assert.deepEqual(await page.problems(), [], where);
 };
 const current = () => page.text('#now-name');
@@ -19,6 +21,11 @@ after(() => page.close());
 beforeEach(async () => { await page.size(412, 915); await page.load(); });
 // The app opens on Songs. The tests of the older screens start on Sound.
 const demo = async () => { await page.tap('#demo'); await page.until("document.querySelector('#now-name').textContent !== 'Choose a preset'"); await page.idle(); await page.tap('[data-tab="sound"]'); };
+/** The pickup chooser on the Sound tab opens with a tap. */
+const choosePickup = async (position) => {
+  if (!(await page.js("!!document.querySelector('[data-pickup]')"))) await page.tap('.pickup-top');
+  await page.tap(`[data-pickup="${position}"]`);
+};
 const loadUser = async (id = 52) => {
   await page.tap('#open-presets');
   await page.tap(`[data-preset="${id}"]`);
@@ -91,7 +98,7 @@ test('the demo is clearly marked and does not touch real pickup notes', async ()
   await demo();
   assert.equal(await page.text('#status-label'), 'Demo amp');
   assert.match(await page.text('#demo-bar'), /simulated amp/);
-  await page.tap('[data-pickup="2"]');
+  await choosePickup(2);
   assert.match(await page.text('.pickup-top'), /Bridge \+ middle/);
   assert.equal(await page.js("localStorage.getItem('pickups')"), null);
   await page.tap('#exit-demo');
@@ -164,7 +171,7 @@ test('search, filter, save as, rename, pickups', async () => {
   await page.tap('[data-filter="all"]');
   await page.tap('[data-preset="3"]');
   assert.equal(await current(), 'Warm Jazz');
-  await page.tap('[data-pickup="5"]');
+  await choosePickup(5);
   await page.tap('#menu-button');
   assert.ok(await page.js("document.querySelector('#menu-rename').disabled"), 'factory presets cannot be renamed');
   await page.tap('#menu-save-as');
@@ -181,7 +188,7 @@ test('search, filter, save as, rename, pickups', async () => {
   await page.tap('#name-submit');
   assert.equal(await current(), 'Jazz two');
   assert.equal(await page.text('#now-number'), '35');
-  await page.tap('[data-pickup="5"]'); // same position again clears it
+  await choosePickup(5); // same position again clears it
   assert.match(await page.text('.pickup-top'), /Not chosen/);
   assert.deepEqual(await page.problems(), []);
 });
@@ -270,7 +277,7 @@ test('the Android bridge: connect, choose, use, lose the connection', async () =
   assert.equal(await current(), 'Neck Blues');
   assert.match(await page.text('.pickup-top'), /Middle \+ neck/, 'pickup notes come from the phone');
   assert.deepEqual(await page.js('__calls.slice(0, 3)'), ['connect', 'choose b', '00DD0200010005004134010001']);
-  await page.tap('[data-pickup="1"]');
+  await choosePickup(1);
   assert.equal(await page.js('__notes'), '{"52":1}');
   await page.tap('#sound-state button');
   await page.tap('#power');

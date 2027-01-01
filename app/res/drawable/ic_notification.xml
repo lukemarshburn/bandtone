@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The switch in one colour, for the status bar. Made by tools/make_logo.mjs. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineJoin="round" android:strokeLineCap="round"
-        android:pathData="M4,6h16v14h-16z M9,6v-3h6v3 M8,13v3 M12,10v6 M16,12v4" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M11.184,15.53 L4.86,15.53 A3.162,3.162 0 0 0 4.86,21.854 L18.996,21.854 A3.162,3.162 0 0 0 18.996,15.53 L17.694,15.53" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M10.362,20.265 L13.855,13.696 L16.417,15.058 L12.575,22.284 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M13.245,8.947 L18.313,2.583 Q19.382,1.256 20.979,2.105 L22.043,2.671 Q23.639,3.52 23.137,5.149 L20.695,12.908 Q19.74,15.56 17.256,14.24 L14.064,12.543 Q11.581,11.222 13.245,8.947 Z" />
 </vector>

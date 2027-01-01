@@ -8,6 +8,8 @@ let page;
 const shot = async (name) => { if (process.env.SHOTS) await page.shot(`${process.env.SHOTS}/${name}.png`); };
 const check = async (where) => {
   assert.deepEqual(await page.layout(), [], where);
+  assert.deepEqual(await page.contrast(), [], where);
+  assert.deepEqual(await page.clipped(), [], where);
   assert.deepEqual(await page.problems(), [], where);
 };
 const BASE = { phase: 'idle', message: '', manual: false, percent: 0, goOn: false, automatic: true, unsupported: '' };

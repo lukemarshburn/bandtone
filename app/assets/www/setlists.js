@@ -3,7 +3,7 @@
 import * as android from './android.js';
 import { PICKUPS } from './core/pickups.js';
 import { Player, Setlists, statusOf } from './core/setlists.js';
-import { $, esc, icon, pageHead, plural, put } from './view.js';
+import { $, dots, esc, fillField, icon, pageHead, plural, put, switchRow, where } from './view.js';
 
 const TROUBLE = { gone: 'Its preset is not on this amp. Tap to choose one.', renamed: 'Its preset has another name now. Tap to choose one.' };
 
@@ -31,15 +31,15 @@ export function createSetlists(app) {
     if ($('#picker-dialog').open) renderPicker();
   }
 
-  const listRow = (l, action) => `<button class="song" data-lists="${action}" data-id="${l.id}"><span class="song-text"><strong>${esc(l.name)}</strong><small>${plural(l.entries.length, 'song')}</small></span></button>`;
+  const listRow = (l, action) => `<button class="song" data-lists="${action}" data-id="${l.id}"><span class="song-text"><strong>${esc(l.name)}</strong><small>${plural(l.entries.length, 'song')}</small></span>${icon('next')}</button>`;
 
   const overview = () => `${setlists.lists.length ? `<div class="songs">${setlists.lists.map((l) => listRow(l, 'open')).join('')}</div>`
-    : '<p class="empty">A setlist holds the songs of a show in order. In play mode you switch between them with one tap.</p>'}<button class="button wide" data-lists="new">New setlist</button>`;
+    : '<p class="empty">A setlist holds the songs of a show in order. In play mode you switch between them with one tap.</p>'}<button class="button wide${setlists.lists.length ? '' : ' primary'}" data-lists="new">New setlist</button>`;
 
   function entryRow(entry, i, count, state) {
     const status = statusOf(entry, state.presets);
     const position = pickup(state, entry);
-    const detail = status === 'ok' ? [position && `Position ${position.position}`, entry.note].filter(Boolean).map(esc).join(' · ') : `<span class="warn">${TROUBLE[status]}</span>`;
+    const detail = status === 'ok' ? `${position ? dots(position.position) : ''}${[position && `Position ${position.position}`, entry.note].filter(Boolean).map(esc).join(' · ')}` : `<span class="warn">${TROUBLE[status]}</span>`;
     const move = (by, name, off) => `<button class="icon-button" data-lists="move" data-id="${entry.id}" data-by="${by}" data-focus="move-${entry.id}-${by}" aria-label="Move ${esc(entry.title)} ${name}"${off ? ' disabled' : ''}>${icon(name)}</button>`;
     return `<li class="entry"><button class="song" data-lists="entry" data-id="${entry.id}" data-focus="entry-${entry.id}"><span class="entry-number">${i + 1}</span><span class="song-text"><strong>${esc(entry.title)}</strong>${detail ? `<small>${detail}</small>` : ''}</span></button>${move(-1, 'up', i === 0)}${move(1, 'down', i === count - 1)}</li>`;
   }
@@ -48,12 +48,12 @@ export function createSetlists(app) {
     const { entries } = list;
     const place = setlists.place?.list === list.id ? entries.findIndex((e) => e.id === setlists.place.entry) : -1;
     const start = place > 0
-      ? `<div class="row-actions list-actions"><button class="button primary" data-lists="play" data-from="place">Continue at ${place + 1}</button><button class="button" data-lists="play" data-from="">From the start</button></div>`
+      ? `<div class="row-actions list-actions"><button class="button big" data-lists="play" data-from="">From the start</button><button class="button primary big" data-lists="play" data-from="place">Continue at ${place + 1}</button></div>`
       : '<div class="list-actions"><button class="button primary big" data-lists="play" data-from="">Play</button></div>';
     const songs = entries.length ? `${start}<ol class="songs entries">${entries.map((e, i) => entryRow(e, i, entries.length, state)).join('')}</ol>` : '<p class="empty">No songs yet.</p>';
-    return `${pageHead(list.name, { text: plural(entries.length, 'song') })}${songs}
-      <button class="button wide" data-lists="add">Add songs</button>
-      <div class="row-actions"><button class="button" data-lists="rename">Rename</button><button class="button" data-lists="duplicate">Duplicate</button><button class="button" data-lists="delete">Delete</button>${android.available ? '<button class="button" data-lists="share">Share</button>' : ''}</div>`;
+    return `${pageHead(list.name, plural(entries.length, 'song'))}${songs}
+      <button class="button wide${entries.length ? '' : ' primary'}" data-lists="add">Add songs</button>
+      <div class="row-actions list-tools"><button class="button" data-lists="rename">Rename</button><button class="button" data-lists="duplicate">Duplicate</button><button class="button" data-lists="delete">Delete</button>${android.available ? '<button class="button" data-lists="share">Share</button>' : ''}</div>`;
   }
 
   // ---- Picker: presets for a setlist, or a setlist for a preset ----
@@ -62,7 +62,7 @@ export function createSetlists(app) {
     picking = { count: 0, ...options };
     $('#picker-title').textContent = options.title;
     $('#picker-search').value = '';
-    $('#picker-search').hidden = !options.presets;
+    $('#picker-tools').hidden = !options.presets;
     renderPicker();
     $('#picker-dialog').showModal();
     $('#picker-list').scrollTop = 0;
@@ -77,7 +77,7 @@ export function createSetlists(app) {
     const presets = snapshot().presets.map((p, i) => ({ ...p, number: i + 1 })).filter((p) => `${p.number} ${p.name}`.toLowerCase().includes(query));
     const kept = new Set(app.keptPresets().map((k) => k.preset_id));
     const row = (p) => `<button class="song" data-lists="picked" data-id="${p.preset_id}"><span class="entry-number">${p.number}</span><span class="song-text"><strong>${esc(displayName(p))}</strong></span></button>`;
-    const group = (title, items) => (items.length ? `<h2>${title}</h2><div class="songs">${items.map(row).join('')}</div>` : '');
+    const group = (title, items) => (items.length ? `<h3>${title}</h3><div class="songs">${items.map(row).join('')}</div>` : '');
     const html = group('Kept songs', presets.filter((p) => kept.has(p.preset_id)))
       + group('My presets', presets.filter((p) => isUser(p.preset_id) && !kept.has(p.preset_id)))
       + group('Factory', presets.filter((p) => !isUser(p.preset_id)));
@@ -119,8 +119,8 @@ export function createSetlists(app) {
 
   function showStage() {
     notify('');
-    renderStage();
     $('#stage-dialog').showModal();
+    renderStage();
     $('#stage-next').focus({ preventScroll: true });
     android.keepAwake(true);
     followStage();
@@ -136,15 +136,32 @@ export function createSetlists(app) {
 
   function renderNow(state, current) {
     const { entries } = player;
+    $('#stage-count').textContent = current ? '' : plural(entries.length, 'song');
     if (!current) {
-      put($('#stage-now'), `<p class="stage-label">${plural(entries.length, 'song')}</p><h2>Ready</h2><p class="stage-note">Tap Next to load the first song.</p>`);
+      put($('#stage-now'), '<h2>Ready</h2><p class="stage-note">Tap Next to load the first song.</p>');
       return;
     }
     const onAmp = !state.uncertain && state.current?.preset_id === current.preset_id;
     const position = pickup(state, current);
     put($('#stage-now'), `<p class="stage-label">${entries.indexOf(current) + 1} of ${entries.length}${onAmp ? '' : ' · not on the amp now'}</p><h2>${esc(current.title)}</h2>
-      ${position ? `<p class="stage-pickup"><b>${position.position}</b><span>${position.name}</span></p>` : ''}${current.note ? `<p class="stage-note">${esc(current.note)}</p>` : ''}`);
+      ${position ? `<div class="stage-pickup">${switchRow(position.position)}<p><b>${position.position}</b> ${position.name}</p></div>` : ''}${current.note ? `<p class="stage-note">${esc(current.note)}</p>` : ''}`);
   }
+
+  // The song's name as large as it fits, without breaking a word.
+  function fitTitle() {
+    const box = $('#stage-now');
+    const title = box.querySelector('h2');
+    const key = [box.clientWidth, box.clientHeight, box.textContent].join('|');
+    if (!title || key === title.dataset.fit || !box.clientHeight) return;
+    title.dataset.fit = key;
+    title.classList.remove('tight');
+    for (let size = 120; size >= 32; size -= 4) {
+      title.style.setProperty('--fit', `${size}px`);
+      if (box.scrollHeight <= box.clientHeight && title.scrollWidth <= title.clientWidth) return;
+    }
+    title.classList.add('tight');
+  }
+  window.addEventListener('resize', () => { if (player) fitTitle(); });
 
   function renderStage() {
     if (!player) return;
@@ -158,12 +175,13 @@ export function createSetlists(app) {
     renderNow(state, current);
 
     $('#stage-status').className = `stage-status${pending ? ' pending' : failed ? ' failed' : ''}`;
-    $('#stage-status').textContent = pending ? `Loading ${pending.title}` : failed ? `${failed.title} was not loaded. ${player.failed.message}` : '';
+    const ready = current && !state.uncertain && state.current?.preset_id === current.preset_id;
+    put($('#stage-status'), pending ? `<span class="spinner"></span><span>Loading ${esc(pending.title)}</span>` : failed ? `${icon('warning')}<span>${esc(failed.title)} was not loaded. ${esc(player.failed.message)}</span>` : ready ? `${icon('check')}<span>On the amp</span>` : '');
 
     const previous = player.neighbour(-1).entry;
     const { entry: next, skipped } = player.neighbour(1);
     const skips = skipped ? ` <span>(skips ${skipped} that ${skipped === 1 ? 'needs' : 'need'} attention)</span>` : '';
-    put($('#stage-after'), next ? `<span>Next</span> <strong>${esc(next.title)}</strong>${skips}` : current ? '<span>Last song</span>' : '');
+    put($('#stage-after'), next ? `<strong>${esc(next.title)}</strong>${where(pickup(state, next)?.position)}${skips}` : current ? '<strong>Last song</strong>' : '');
     // Not the disabled attribute: a button that loses focus on every switch is hard to use without looking.
     for (const [id, target] of [['#stage-previous', previous], ['#stage-next', next]]) {
       $(id).dataset.id = target?.id ?? '';
@@ -172,9 +190,10 @@ export function createSetlists(app) {
 
     put($('#stage-list'), entries.map((e, i) => {
       const ok = statusOf(e, state.presets) === 'ok';
-      const note = !ok ? 'Needs attention' : e === pending ? 'Loading' : e === failed ? 'Not loaded' : pickup(state, e)?.position ?? '';
-      return `<li><button class="song" data-lists="go" data-id="${e.id}" data-focus="stage-${e.id}"${e === current ? ' aria-current="true"' : ''}><span class="entry-number">${i + 1}</span><span class="song-text"><strong>${esc(e.title)}</strong>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span><span class="count${ok ? '' : ' warn'}">${note}</span></button></li>`;
+      const note = !ok ? 'Needs attention' : e === pending ? 'Loading' : e === failed ? 'Not loaded' : '';
+      return `<li><button class="song" data-lists="go" data-id="${e.id}" data-focus="stage-${e.id}"${e === current ? ' aria-current="true"' : ''}><span class="entry-number">${i + 1}</span><span class="song-text"><strong>${esc(e.title)}</strong>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span>${note ? `<span class="count${ok ? '' : ' warn'}">${note}</span>` : where(pickup(state, e)?.position)}</button></li>`;
     }).join(''));
+    fitTitle();
   }
 
   async function go(id) {
@@ -216,8 +235,8 @@ export function createSetlists(app) {
     entry: (d) => {
       editing = Number(d.id);
       const entry = setlists.entry(open, editing);
-      $('#entry-title').value = entry.title;
-      $('#entry-note').value = entry.note;
+      fillField($('#entry-title'), entry.title);
+      fillField($('#entry-note'), entry.note);
       showEntryPreset();
       $('#entry-dialog').showModal();
     },
@@ -260,6 +279,7 @@ export function createSetlists(app) {
       leaveStage();
     },
     resuming: () => resume?.name,
+    playing: () => !!player || !!resume,
     /** After reading the amp again: back to the same song. Nothing is loaded without a tap. */
     resume() {
       if (inDemo) return;

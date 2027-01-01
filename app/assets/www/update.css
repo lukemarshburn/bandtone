@@ -1,10 +1,11 @@
 /* The update note at the top of the page, and the Updates part of About. */
-.update-panel { display: grid; gap: 8px; }
-#update-note { max-width: 760px; margin: 0 auto 16px; }
-.update-title { font-weight: 500; }
-.update-text, .update-line { font-size: 14px; color: var(--soft); }
-.update-notes { max-height: 132px; overflow-y: auto; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
-.update-panel progress { width: 100%; height: 6px; accent-color: var(--orange); }
-.update-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-#about-updates { display: grid; gap: 12px; }
+.update-panel { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-card); background: var(--surface); }
+#update-note { max-width: 760px; margin: 0 auto var(--space-4); }
+.update-title { font-size: var(--size-heading); font-weight: var(--weight-title); font-stretch: var(--width-title); }
+.update-text, .update-line { font-size: 15px; color: var(--soft); }
+.update-notes { max-height: 132px; overflow-y: auto; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; }
+.update-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+.update-actions .button { flex: 1 1 auto; background: var(--raised); }
+.update-actions .button.primary { background: var(--accent); }
+#about-updates { display: grid; gap: var(--space-3); }
 #about-updates .switch { justify-content: space-between; text-align: left; }

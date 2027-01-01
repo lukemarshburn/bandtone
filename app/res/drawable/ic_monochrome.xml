@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The switch in one colour, for themed icons. Made by tools/make_logo.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M51.38,61.3 L37.1,61.3 A7.14,7.14 0 0 0 37.1,75.58 L69.02,75.58 A7.14,7.14 0 0 0 69.02,61.3 L66.08,61.3" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M49.525,71.991 L57.412,57.158 L63.197,60.234 L54.521,76.551 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M56.034,46.436 L67.477,32.066 Q69.892,29.069 73.497,30.986 L75.9,32.263 Q79.504,34.18 78.371,37.858 L72.856,55.38 Q70.699,61.369 65.092,58.387 L57.883,54.554 Q52.276,51.573 56.034,46.436 Z" />
+</vector>

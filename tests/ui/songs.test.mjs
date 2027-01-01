@@ -8,6 +8,8 @@ const SIZES = { '412x915': [412, 915], '360x740': [360, 740], landscape: [915, 4
 const shot = async (name) => { if (process.env.SHOTS) await page.shot(`${process.env.SHOTS}/${name}.png`); };
 const check = async (where) => {
   assert.deepEqual(await page.layout(), [], where);
+  assert.deepEqual(await page.contrast(), [], where);
+  assert.deepEqual(await page.clipped(), [], where);
   assert.deepEqual(await page.problems(), [], where);
 };
 const visible = (selector) => page.js(`!!document.querySelector(${JSON.stringify(selector)})?.offsetWidth`);
@@ -23,9 +25,14 @@ const keep = async (name) => {
   if (name) { await page.js("document.querySelector('#name-input').select()"); await page.type(name); }
   await page.tap('#name-submit');
 };
+/** The pickup chooser on the Sound tab opens with a tap. */
+const choosePickup = async (position) => {
+  if (!(await page.js("!!document.querySelector('[data-pickup]')"))) await page.tap('.pickup-top');
+  await page.tap(`[data-pickup="${position}"]`);
+};
 /** A setlist with three presets from the amp. */
 async function makeSet(name = 'Friday at the pub') {
-  await page.tap('[data-songs-view="lists"]');
+  await page.tap('[data-tab="setlists"]');
   await page.tap('[data-lists="new"]');
   await page.type(name);
   await page.tap('#name-submit');
@@ -82,6 +89,8 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     await shot(`${size}-songs-start`);
     await page.tap('[data-artists]');
     await check('artists');
+    assert.ok(await count('#song-list .song') <= 80, 'a long list starts with its first rows');
+    await scrollTo('[data-artist="metallica"]');
     await page.tap('[data-artist="metallica"]');
     await check('artist');
     await openTab();
@@ -95,7 +104,7 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
   test(`setlists and play mode fit at ${size}`, async () => {
     await page.size(width, height);
     await demo();
-    await page.tap('[data-songs-view="lists"]');
+    await page.tap('[data-tab="setlists"]');
     await check('no setlists');
     await makeSet();
     await page.tap('.entry:nth-child(2) .song');
@@ -116,8 +125,8 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     await page.tap('[data-tab="sound"]');
     await page.tap('#open-presets');
     await page.tap('[data-preset="53"]');
-    await page.tap('[data-pickup="4"]');
-    await page.tap('[data-tab="songs"]');
+    await choosePickup(4);
+    await page.tap('[data-tab="setlists"]');
     await page.tap('[data-lists="open"]');
     await page.tap('[data-lists="play"]');
     await check('ready');
@@ -130,6 +139,10 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     assert.ok(await page.js("(() => { const d = document.querySelector('#stage-dialog'), b = document.querySelector('#stage-next').getBoundingClientRect(); return d.offsetWidth === innerWidth && b.bottom <= innerHeight && innerHeight - b.bottom < 16; })()"), 'full screen, with the buttons at the bottom edge');
     assert.ok(await page.js("(() => { const n = document.querySelector('#stage-now'); return n.scrollHeight <= n.clientHeight + 1 && document.querySelector('#stage-list').clientHeight >= 120; })()"), 'nothing is cut off');
   });
+}
+/** Scroll down a long list, as a thumb does, until the row is there. */
+async function scrollTo(selector) {
+  for (let i = 0; i < 60 && !(await count(selector)); i++) { await page.js("document.querySelector('main').scrollTop += 900"); await sleep(40); }
 }
 const openTab = async () => { for (let i = 0; i < 4; i++) await page.js('window.ampApp.back()'); await page.js("document.querySelector('main').scrollTop = 0"); };
 
@@ -154,10 +167,11 @@ test('search while typing, choose a part, and the label explains itself', async 
   assert.ok(await page.js("document.activeElement.id === 'song-search'"), 'typing is not interrupted');
   await page.tap('#song-list .song');
   assert.deepEqual(await page.js("[...document.querySelectorAll('.parts button')].map((b) => b.textContent)"), ['Rhythm', 'Solo', 'Solo (converted)']);
-  assert.match(await page.text('#tone-details'), /clean sound with compression, chorus, echo and a lot of reverb[^]*Position 2/);
+  assert.match(await page.text('#tone-details'), /clean sound with compression, chorus, echo and a lot of reverb/);
+  assert.match(await page.text('#song-head'), /Set your pickup switch to 2[^]*Bridge \+ middle/);
   assert.ok(!/converted automatically/.test(await page.text('#tone-details')));
   await tone(3);
-  assert.match(await page.text('#song-head'), /Researched/);
+  assert.match(await page.text('#tone-details'), /Researched\. Based on/);
   assert.match(await page.text('#tone-details'), /have not been checked by ear/);
   await page.tap('#tone-details details:nth-of-type(2) summary');
   assert.match(await page.text('#tone-details'), /Guitar Tone Dataset by GuitarToneAdapt, CC BY 4\.0/);
@@ -168,7 +182,7 @@ test('search while typing, choose a part, and the label explains itself', async 
   await page.tap('[data-songs="up"]');
   await openSong('back in black');
   await tone(2);
-  assert.match(await page.text('#song-head'), /Estimated/);
+  assert.match(await page.text('#tone-details'), /Estimated\. A best guess/);
 });
 
 test('try, adjust, keep, find it again, load it', async () => {
@@ -281,7 +295,8 @@ test('import, with text that tries to be markup', async () => {
   assert.match(await page.text('#import-error'), /No tone or setlist/);
   await paste(JSON.stringify({ format: 'bandtone-tone', version: 1, song: evil, artist: `"'${evil}`, part: 'solo', pickup: 3, tip: evil, cannot: [evil], credit: evil, blocks: { AMP: ['US Metal', { Drive: 50, Volume: 100 }] } }));
   assert.match(await page.notice(), /volume was very high/);
-  assert.match(await page.text('#song-head'), /<img src=x[^]*Imported/);
+  assert.match(await page.text('#song-head'), /<img src=x/);
+  assert.match(await page.text('#tone-details'), /Imported/);
   await closeNotice();
   await page.tap('[data-songs="try"]');
   await keep('<b>x</b>');
@@ -356,7 +371,7 @@ test('a tone goes into a setlist by way of Keep it', async () => {
   await page.tap('[data-songs="setlist"]'); // kept already: choose the list at once
   await page.tap('#picker-list [data-lists="picked"]');
   await page.tap('[data-songs="up"]');
-  await page.tap('[data-songs-view="lists"]');
+  await page.tap('[data-tab="setlists"]');
   await page.tap('[data-lists="open"]');
   assert.equal(await count('.entry'), 2);
   assert.match(await page.text('.entry'), /Le Freak[^]*Position 5/);
@@ -368,7 +383,7 @@ test('play mode: double taps, jumping, attention, and the last place', async () 
   await page.tap('[data-tab="sound"]');
   await page.tap('#sound-state button');
   await page.tap('#power');
-  await page.tap('[data-tab="songs"]');
+  await page.tap('[data-tab="setlists"]');
   await page.tap('[data-lists="play"]');
   assert.match(await page.text('#confirm-dialog'), /not saved/, 'asked before play mode');
   await page.tap('#confirm-yes');
@@ -469,7 +484,8 @@ test('on the phone: a failed switch, a lost connection, and back to the same son
   await page.set('#song-search', '');
   await page.tap('[data-songs="import"]');
   await page.tap('#import-file');
-  assert.match(await page.text('#song-head'), /Le Freak[^]*Imported/);
+  assert.match(await page.text('#song-head'), /Le Freak/);
+  assert.match(await page.text('#tone-details'), /Imported/);
   await check('imported from a file');
   await page.js("ampApp.event({ type: 'file', error: 'late' })"); // nothing is open any more
   await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });

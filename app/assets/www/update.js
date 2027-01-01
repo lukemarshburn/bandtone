@@ -151,7 +151,7 @@ export function startUpdates(given) {
   about = document.querySelector('#about-updates');
   if (!bridge) { about.hidden = true; return; } // a desktop browser
   hooks = given;
-  note = element('aside', 'card update-panel');
+  note = element('aside', 'update-panel');
   note.id = 'update-note';
   note.hidden = true;
   note.setAttribute('aria-label', 'App update');
@@ -166,7 +166,7 @@ export function startUpdates(given) {
   check.classList.add('update-settings');
   const line = element('p', 'update-line');
   line.setAttribute('role', 'status');
-  about.append(element('h3', '', 'Updates'), line, element('div', 'card update-panel'), check, toggle);
+  about.append(element('h3', '', 'Updates'), line, element('div', 'update-panel'), check, toggle);
 
   const touched = (event) => {
     if (event.target.closest?.('.update-panel')) return;

@@ -3,69 +3,70 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-  <meta name="theme-color" content="#181a19">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#141415">
   <title>@APP_NAME@</title>
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="update.css">
 </head>
 <body class="offline">
   <header class="top">
-    <span class="brand"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-name">@APP_NAME@</span></span>
+    <span class="brand"><span data-mark="top"></span><span class="brand-name">@APP_NAME@</span></span>
     <span class="status" role="status"><span id="status-dot" class="dot"></span><span id="status-label">Not connected</span></span>
-    <button id="menu-button" class="icon-button" aria-label="Menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button id="menu-button" class="icon-button" aria-label="Menu" aria-haspopup="dialog" data-icon="menu"></button>
   </header>
 
   <div id="demo-bar" class="demo-bar" hidden><span><b>Demo.</b> This is a simulated amp. Nothing reaches your real one.</span><button id="exit-demo" class="button">Exit</button></div>
 
   <main id="main" tabindex="-1">
     <section id="view-connect" class="connect">
-      <h1 id="connect-title">Connect to your amp</h1>
-      <p id="connect-text" class="lead"></p>
-      <div id="connect-problem" class="problem" role="alert" hidden></div>
-      <div id="connect-devices" class="devices" hidden></div>
-      <div class="connect-actions">
-        <button id="connect" class="button primary big">Connect</button>
-        <button id="connect-cancel" class="button big" hidden>Cancel</button>
-        <button id="connect-fix" class="button big" hidden></button>
-        <button id="demo" class="button big">Try the demo</button>
+      <div id="connect-guitar" class="guitar-stage"></div>
+      <div class="connect-text">
+        <h1 id="connect-title">Connect to your amp</h1>
+        <p id="connect-text" class="lead"></p>
+        <div id="connect-problem" class="problem" role="alert" hidden></div>
+        <div id="connect-devices" class="devices" hidden></div>
+        <div class="connect-actions">
+          <button id="connect" class="button primary big">Connect</button>
+          <button id="connect-cancel" class="button big" hidden>Cancel</button>
+          <button id="connect-fix" class="button big" hidden></button>
+          <button id="demo" class="button big">Try the demo</button>
+        </div>
+        <ul class="tips">
+          <li>Turn the amp on and stay close to it</li>
+          <li>If it is not found, press the amp’s Bluetooth button</li>
+          <li>Close JBL One. The amp may accept only one control app</li>
+        </ul>
       </div>
-      <ul class="tips">
-        <li>Turn the amp on and stay close to it</li>
-        <li>If it is not found, press the amp’s Bluetooth button</li>
-        <li>Close JBL One. The amp may accept only one control app</li>
-      </ul>
     </section>
 
     <section id="view-songs" aria-label="Songs" hidden>
       <div id="songs-home">
-        <div class="segments" role="group" aria-label="Songs"><button data-songs-view="find">Find a song</button><button data-songs-view="lists">Setlists</button></div>
-        <div id="songs-find">
-          <input id="song-search" class="field" type="search" placeholder="Song or artist" aria-label="Search songs and artists" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" maxlength="80">
-          <div id="song-list"></div>
-        </div>
-        <div id="setlists" hidden></div>
+        <label class="search"><span data-icon="search"></span><input id="song-search" type="search" placeholder="Search songs or artists" aria-label="Search songs and artists" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" maxlength="80"></label>
+        <div id="on-amp"></div>
+        <div id="song-list"></div>
       </div>
       <div id="song-page" hidden>
         <div id="song-head"></div>
-        <div id="tone-actions" class="card tone-actions"></div>
         <div id="tone-details"></div>
       </div>
+      <div id="setlists" hidden></div>
     </section>
 
     <section id="view-sound" hidden>
       <div id="sound-state"></div>
-      <h2>Pickups</h2>
-      <div id="pickups" class="card pickup-card"></div>
-      <h2>Signal chain</h2>
+      <h2 class="unseen">Pickups</h2>
+      <div id="pickups"></div>
+      <h2 class="unseen">Signal chain</h2>
       <div id="chain" class="chain" role="group" aria-label="Effect blocks"></div>
-      <div id="editor" class="card editor"></div>
+      <div id="editor" class="editor"></div>
       <p class="fine">This app cannot see changes made with the amp’s own knobs or JBL One. If you use them, load the preset again here before editing.</p>
     </section>
 
     <section id="view-volume" hidden>
       <h1>Guitar volume</h1>
-      <div id="volume" class="card"></div>
+      <div id="volume"></div>
       <p class="fine">This is the amp’s guitar level, in 32 steps. It is separate from the Amp block’s Volume and from Bluetooth music.</p>
     </section>
 
@@ -74,35 +75,36 @@
       <div class="segments" role="group" aria-label="Practice tool">
         <button data-group="drum">Drums</button><button data-group="metronome">Metronome</button><button data-group="tuner">Tuner</button><button data-group="looper">Looper</button>
       </div>
-      <div id="practice" class="card"></div>
+      <div id="practice"></div>
     </section>
   </main>
 
   <footer class="dock">
-    <div id="notice" class="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span><button id="notice-close" class="icon-button" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span><button id="notice-close" class="icon-button" aria-label="Dismiss" data-icon="close"></button></div>
     <div id="busy" class="busy" role="status" aria-live="polite" hidden><span class="spinner"></span><span id="busy-label"></span></div>
-    <div class="now">
-      <button id="previous" class="icon-button" data-request aria-label="Load the previous preset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <div id="tone-actions" class="tone-actions" hidden></div>
+    <div id="now" class="now">
+      <button id="previous" class="icon-button" data-request aria-label="Load the previous preset" data-icon="previous"></button>
       <button id="open-presets" class="now-preset" aria-haspopup="dialog"><span id="now-number" class="now-number"></span><span class="now-text"><strong id="now-name"></strong><small id="now-note"></small></span></button>
-      <button id="next" class="icon-button" data-request aria-label="Load the next preset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button id="next" class="icon-button" data-request aria-label="Load the next preset" data-icon="next"></button>
       <button id="save" class="button primary" data-request hidden>Save</button>
     </div>
     <nav class="tabs" aria-label="Sections">
-      <button data-tab="songs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg>Songs</button>
-      <button id="tab-presets" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Presets</button>
-      <button data-tab="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v5m0 4v7M17 4v9m0 4v3M4 11h6M14 15h6"/></svg>Sound</button>
-      <button data-tab="volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4zM17 9a4 4 0 0 1 0 6"/></svg>Volume</button>
-      <button data-tab="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h8l-2-16h-4zM12 14l5-7"/></svg>Practice</button>
+      <button data-tab="songs"><span data-icon="songs"></span>Songs</button>
+      <button data-tab="setlists"><span data-icon="setlists"></span>Setlists</button>
+      <button data-tab="sound"><span data-icon="sound"></span>Sound</button>
+      <button data-tab="volume"><span data-icon="volume"></span>Volume</button>
+      <button data-tab="practice"><span data-icon="practice"></span>Practice</button>
     </nav>
   </footer>
 
   <dialog id="presets-dialog" class="sheet full" aria-labelledby="presets-title">
-    <div class="sheet-head"><h2 id="presets-title">Presets</h2><button class="icon-button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-head"><h2 id="presets-title">Presets</h2><button class="icon-button" data-close aria-label="Close" data-icon="close"></button></div>
     <div class="sheet-tools">
-      <input id="search" class="field" type="search" placeholder="Search" aria-label="Search presets" autocomplete="off" enterkeyhint="search">
+      <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="Search" aria-label="Search presets" autocomplete="off" enterkeyhint="search"></label>
       <div class="segments" role="group" aria-label="Show"><button data-filter="all">All</button><button data-filter="user">My presets</button></div>
     </div>
-    <div id="preset-list" class="preset-list"></div>
+    <div id="preset-list" class="sheet-list"></div>
   </dialog>
 
   <dialog id="menu-dialog" class="sheet" aria-label="Menu">
@@ -127,12 +129,14 @@
   </dialog>
 
   <dialog id="stage-dialog" class="sheet full stage" aria-labelledby="stage-title">
-    <div class="sheet-head"><h1 id="stage-title"></h1><button class="icon-button" data-close aria-label="Leave play mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-head"><button class="icon-button" data-close aria-label="Leave play mode" data-icon="close"></button><h1 id="stage-title"></h1><span id="stage-count" class="stage-count"></span></div>
     <div id="stage-now" class="stage-now" aria-live="polite"></div>
     <p id="stage-status" class="stage-status" role="status"></p>
-    <p id="stage-after" class="stage-after"></p>
     <ol id="stage-list" class="stage-list"></ol>
-    <div class="stage-buttons"><button id="stage-previous" class="button" data-lists="go">Previous</button><button id="stage-next" class="button primary" data-lists="go">Next</button></div>
+    <div class="stage-buttons">
+      <button id="stage-previous" class="button" data-lists="go"><span data-icon="previous"></span>Previous</button>
+      <button id="stage-next" class="button primary" data-lists="go"><span class="stage-next-label">Next<span data-icon="next"></span></span><span id="stage-after" class="stage-after"></span></button>
+    </div>
   </dialog>
 
   <dialog id="entry-dialog" class="box" aria-labelledby="entry-heading">
@@ -150,9 +154,9 @@
   </dialog>
 
   <dialog id="picker-dialog" class="sheet full" aria-labelledby="picker-title">
-    <div class="sheet-head"><h2 id="picker-title"></h2><button class="icon-button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-    <input id="picker-search" class="field" type="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off">
-    <div id="picker-list" class="picker-list"></div>
+    <div class="sheet-head"><h2 id="picker-title"></h2><button class="icon-button" data-close aria-label="Close" data-icon="close"></button></div>
+    <div id="picker-tools" class="sheet-tools"><label class="search"><span data-icon="search"></span><input id="picker-search" type="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off"></label></div>
+    <div id="picker-list" class="sheet-list"></div>
   </dialog>
 
   <dialog id="import-dialog" class="box" aria-labelledby="import-title">
@@ -171,9 +175,9 @@
   </dialog>
 
   <dialog id="about-dialog" class="sheet full" aria-labelledby="about-title">
-    <div class="sheet-head"><h2 id="about-title">About</h2><button class="icon-button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-head"><h2 id="about-title">About</h2><button class="icon-button" data-close aria-label="Close" data-icon="close"></button></div>
     <div class="about">
-      <p><b>@APP_NAME@ <span id="version"></span></b></p>
+      <p class="about-name"><span data-mark="about"></span><b>@APP_NAME@ <span id="version"></span></b></p>
       <p>An unofficial app for the JBL BandBox Solo. It is not made, approved or supported by JBL or Harman. Their names are used only to say which amp it works with.</p>
       <p>Based on BandBox Studio for macOS by opethlike and contributors:<br>github.com/opethlike/bandbox-studio</p>
       <p>The song tones come from the Guitar Tone Dataset, copyright 2026 GuitarToneAdapt (guitartoneadapt.com), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changes: the amp settings, gear notes, effects and pickups were converted automatically into settings for the Solo, and the texts were shortened. GuitarToneAdapt does not endorse this app. Five more tones were made by hand. None of the converted tones has been checked by ear.</p>
@@ -182,6 +186,7 @@
       <p>While connected, it keeps the connection when you leave the app or the screen turns off, and shows a notification if Android allows it. Swiping the app away disconnects. The sound on the amp stays as it is.</p>
       <div id="about-updates"></div>
       <h3>Licences</h3>
+      <p>Font: Instrument Sans. Icons: Lucide. The screens were designed with unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. The guitar and the logo are original drawings.</p>
       <pre id="licences"></pre>
     </div>
   </dialog>
