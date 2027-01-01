@@ -26,6 +26,7 @@ case "$NOTES" in ''|/*) ;; *) NOTES=$START/$NOTES ;; esac
 [ -n "$NOTES" ] && [ -s "$NOTES" ] || fail "give a text file with release notes: --notes FILE"
 [ -n "${CHROME:-}" ] || fail "set CHROME, so that the screen tests can run"
 [ -n "$UPDATE_REPO" ] || fail "UPDATE_REPO in update.conf is empty"
+unset SHOTS # the screen tests must not write pictures into a folder set for something else
 TOOLS=${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools/${BUILD_TOOLS:-35.0.0}
 TAG=v$VERSION_NAME
 API=https://api.github.com/repos/$UPDATE_REPO
