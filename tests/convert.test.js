@@ -23,8 +23,8 @@ test('every entry becomes a valid tone', () => {
     assert.ok(tone.label === (tone.sources.length ? 'researched' : 'estimated'), where);
     assert.ok(tone.part in PARTS, where);
     assert.ok(tone.blocks.AMP[1].Volume <= volumeLimit(tone.blocks), `${where} is too loud`);
-    assert.ok(tone.blocks.AMP[1].Volume >= 34, `${where} is too quiet`);
-    assert.ok(Object.entries(tone.blocks.AMP[1]).every(([name, v]) => name === 'Notch' || (v >= 10 && v <= 76)), where);
+    assert.ok(tone.blocks.AMP[1].Volume >= 28, `${where} is too quiet`);
+    assert.ok(Object.entries(tone.blocks.AMP[1]).every(([name, v]) => name === 'Notch' || (v >= 10 && v <= (name === 'Volume' ? 84 : 76))), where);
     assert.equal(tone.blocks.CAB === undefined, amp(tone) === 'Acoustic Amp', where);
     assert.match(describe(tone.blocks), /^An? .+ sound.+\.$/);
   }
@@ -119,4 +119,14 @@ test('more gain means more drive and never more volume', () => {
       before = now;
     }
   }
+});
+
+// From the first listening test on a Solo: Purple Rain (rhythm) at 72 and Pride
+// and Joy at 56 were too quiet next to Purple Rain (solo) at 52 and Enter Sandman at 40.
+test('clean tones get more volume than driven ones', () => {
+  const volume = (song, part) => library.find((t) => t.song === song && t.part === part).blocks.AMP[1].Volume;
+  assert.ok(volume('Purple Rain', 'rhythm') >= 80);
+  assert.ok(volume('Pride and Joy', 'riff') >= 65);
+  assert.ok(volume('Purple Rain', 'solo') <= 48);
+  assert.ok(volume('Enter Sandman', 'riff') <= 35);
 });

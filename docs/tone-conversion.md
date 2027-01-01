@@ -40,7 +40,7 @@ Clean parts use American Clean or Jazz Sound, whatever amp is named. 19 entries 
 
 The dataset's gain is not copied, because the drive block and the amp model both add gain. Each model has its own range, for example UK Crunch from 26 and US Metal from 40. An overdrive or boost pedal becomes a light Precision Drive in front of a driven amp, and the amp's own Drive goes down a little. "Distortion" alone counts as the amp's own.
 
-Two volumes come from use on an amp: American Clean at Drive 48 with Precision Drive 72 was too loud at Volume 66 and fine at 52, and at Drive 30 without a drive block 72 was fine. All other volumes are careful guesses between 34 and 72: more gain, less volume. Imported tones are held to the same limit.
+The balance comes from the first listening test on a Solo. Clean tones at Volume 72 were too quiet next to American Gain Stack at 40, and American Clean at Drive 38 with Precision Drive 37 was too quiet at 56, while the same amp with Precision Drive 72 was loud at 52. So on a clean amp, Volume now falls with the drive block and not with the amp's own Drive, clean tones go up to 84, and high-gain models start lower. Loudness has not been measured, and the new balance still needs listening. Imported tones are held to similar limits.
 
 Bass, Mid and Treble are centred on 50. Presence is added to Treble, because the Solo has no presence control. Treble is limited on high-gain models.
 
