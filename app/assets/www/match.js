@@ -186,7 +186,7 @@ export function createMatch(app, songs) {
   $('#facts-dialog').addEventListener('close', () => { editing = null; tap.reset(); app.render(); });
 
   return {
-    renderPractice, line, openScales: songs.openScales,
+    renderPractice, line,
     forget: () => { picked = null; },
     click(d) {
       const s = subject(app.snapshot());

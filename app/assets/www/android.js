@@ -26,7 +26,8 @@ export const haptic = (kind) => bridge?.haptic?.(kind);
 /** Put text on the clipboard. */
 export const copy = async (text) => { if (bridge?.copy) bridge.copy(text); else await navigator.clipboard.writeText(text); };
 export const openFile = () => bridge.openFile(); // answered by a 'file' event
-export const openExternal = (url) => bridge.openExternal(url); // opens a page in the phone's browser
+/** Opens a page in the phone's browser. Android only accepts guitarscale.org. */
+export const openExternal = (url) => (bridge ? bridge.openExternal(url) : window.open(url, '_blank', 'noopener'));
 
 /** The transport that core/link.js expects. mtu is what Android negotiated. */
 export function transport(mtu) {

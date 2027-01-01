@@ -37,6 +37,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -413,15 +414,20 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
         public void openFile() {
             run(MainActivity.this::askForFile);
         }
+
+        /** A scale page, in the phone's browser. No other address is accepted. */
         @JavascriptInterface
         public void openExternal(String url) {
-            // Launch the matching scale page in the phone's browser.
-            if (url != null && Uri.parse(url) != null && "https".equals(Uri.parse(url).getScheme())
-                    && "guitarscale.org".equals(Uri.parse(url).getHost())) {
-                run(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
-            }
+            Uri page = Uri.parse(String.valueOf(url));
+            if (!"https".equals(page.getScheme()) || !"guitarscale.org".equals(page.getAuthority())) return;
+            run(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, page));
+                } catch (ActivityNotFoundException missing) {
+                    Toast.makeText(MainActivity.this, "This phone has no browser to open the page.", Toast.LENGTH_LONG).show();
+                }
+            });
         }
-
 
         private SharedPreferences notes() {
             return getSharedPreferences("notes", MODE_PRIVATE);

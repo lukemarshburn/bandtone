@@ -1,44 +1,36 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scaleChoices, keyScalable } from '../app/assets/www/scalechooser.js';
+import { test } from 'node:test';
+import { KEYS } from '../app/assets/www/core/keys.js';
+import { scaleChoices } from '../app/assets/www/scalechooser.js';
 
-test('minor and major keys both give pentatonic minor and major', () => {
-  const minor = scaleChoices('Em').filter((o) => !o.relative && o.ok).map((o) => o.scale);
-  assert.deepEqual(minor.sort(), ['major', 'minor']);
-  const major = scaleChoices('E').filter((o) => !o.relative && o.ok).map((o) => o.scale);
-  assert.deepEqual(major.sort(), ['major', 'minor']);
+const names = (key) => scaleChoices(key).map((c) => c.name);
+const pages = (key) => scaleChoices(key).map((c) => c.url.replace('https://guitarscale.org/', ''));
+
+test('a major key: its own scale first, then the relative minor, then the blues sound', () => {
+  assert.deepEqual(names('Bb'), ['Bb major pentatonic', 'G minor pentatonic', 'Bb minor pentatonic']);
+  assert.deepEqual(names('E'), ['E major pentatonic', 'C# minor pentatonic', 'E minor pentatonic']);
+  assert.deepEqual(names('C'), ['C major pentatonic', 'A minor pentatonic', 'C minor pentatonic']);
 });
 
-test('relative keys: Em -> G major, E -> C# minor', () => {
-  const relMinorKey = scaleChoices('Em').find((o) => o.relative);
-  assert.ok(relMinorKey, 'Em should offer a relative');
-  assert.equal(relMinorKey.scale, 'major');
-  assert.equal(relMinorKey.label, 'G pentatonic major (relative)');
-  const relMajorKey = scaleChoices('E').find((o) => o.relative);
-  assert.ok(relMajorKey, 'E should offer a relative');
-  assert.equal(relMajorKey.scale, 'minor');
-  assert.equal(relMajorKey.label, 'C# pentatonic minor (relative)');
+test('a minor key: its own scale first, then the relative major, and no clashing major', () => {
+  assert.deepEqual(names('Em'), ['E minor pentatonic', 'G major pentatonic']);
+  assert.deepEqual(names('Bm'), ['B minor pentatonic', 'D major pentatonic']);
+  assert.deepEqual(names('Bbm'), ['Bb minor pentatonic', 'Db major pentatonic']);
 });
 
-test('guitarscale urls use spelled-out root names', () => {
-  const by = (key, scale) => scaleChoices(key).find((o) => !o.relative && o.scale === scale)?.url;
-  assert.equal(by('E', 'minor'), 'https://guitarscale.org/e-pentatonic-minor.html');
-  assert.equal(by('Bbm', 'minor'), 'https://guitarscale.org/b-flat-pentatonic-minor.html');
-  assert.equal(by('F#', 'major'), 'https://guitarscale.org/f-sharp-pentatonic-major.html');
-  assert.equal(by('Db', 'major'), 'https://guitarscale.org/d-flat-pentatonic-major.html');
+test('page names spell out sharps and flats', () => {
+  assert.deepEqual(pages('Bb'), ['b-flat-pentatonic-major.html', 'g-pentatonic-minor.html', 'b-flat-pentatonic-minor.html']);
+  assert.deepEqual(pages('F#m'), ['f-sharp-pentatonic-minor.html', 'a-pentatonic-major.html']);
 });
 
-test('unrecognised or empty keys give nothing', () => {
-  assert.equal(scaleChoices('H').length, 0);
-  assert.equal(scaleChoices('').length, 0);
-  assert.equal(keyScalable(''), false);
-  assert.equal(keyScalable('Em'), true);
+test('every key leads only to pages that were seen on the site (January 2027)', () => {
+  const major = ['c', 'd-flat', 'd', 'e-flat', 'e', 'f', 'f-sharp', 'g', 'a-flat', 'a', 'b-flat', 'b'];
+  const minor = ['c', 'c-sharp', 'd', 'e-flat', 'e', 'f', 'f-sharp', 'g', 'g-sharp', 'a', 'b-flat', 'b'];
+  const seen = new Set([...major.map((r) => `${r}-pentatonic-major.html`), ...minor.map((r) => `${r}-pentatonic-minor.html`)]);
+  const used = new Set(KEYS.flatMap(pages));
+  assert.deepEqual([...used].sort(), [...seen].sort());
 });
 
-test('every chromatic root has a working page name', () => {
-  for (const key of ['C', 'C#m', 'Dbm', 'D', 'Eb', 'Em', 'F', 'F#', 'G', 'Ab', 'Am', 'Bb', 'B']) {
-    const c = scaleChoices(key);
-    assert.ok(c.length > 0, key);
-    assert.ok(c.every((o) => o.ok), key + ' should all be available');
-  }
+test('no key, no scales', () => {
+  for (const key of ['', null, undefined, 'H', 'E/../x', '<b>']) assert.deepEqual(scaleChoices(key), []);
 });

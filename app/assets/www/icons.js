@@ -23,7 +23,7 @@ const PATHS = {
   down: '<path d="m6 9 6 6 6-6"/>', // chevron-down
   add: '<path d="M5 12h14"/><path d="M12 5v14"/>', // plus
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>', // share-2
-  link: '<path d="M21 11V9a2 2 0 0 0-2-2h-4\"/><path d="M14 7h-7a4 4 0 0 0-4 4v2\"/><path d="M7 15v5\"/><path d="m21 21-4.34-4.34\"/><circle cx="11" cy="11" r="8"/>', // a link: arrow-outgoing (Lucide), custom for clarity
+  external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', // external-link
   check: '<path d="M20 6 9 17l-5-5"/>', // check
   warning: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>', // triangle-alert
 };

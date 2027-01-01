@@ -289,8 +289,14 @@ progress::-webkit-progress-value { background: var(--cream); }
 .box .tempo-fix .step, .box .tempo-fix .button, .box .key-fix .button, .box .tap-pad { background: #323234; }
 .song-name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); }
 .song-name h1 { min-width: 0; }
-.song-key { font-size: 18px; color: var(--soft); white-space: nowrap; }
-.key-scale { min-width: 48px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); color: var(--soft); }
+.song-key { min-height: 48px; margin: -8px calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: var(--radius); font-size: 18px; color: var(--soft); white-space: nowrap; }
+.song-key .icon { display: inline-block; width: 16px; height: 16px; margin-left: 2px; vertical-align: -2px; }
+#scale-options { margin-top: var(--space-3); }
+.scale-option { width: 100%; min-height: 64px; padding: var(--space-2) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); text-align: left; border-top: 1px solid var(--line); }
+.scale-option:first-child { border-top: 0; }
+.scale-option strong, .scale-option small { display: block; }
+.scale-option small { color: var(--soft); }
+.scale-option .icon { flex: none; width: 20px; height: 20px; color: var(--soft); }
 .song-tempo { margin-top: var(--space-2); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); }
 .tempo-line strong { white-space: nowrap; }
 .tempo-line { flex: 1 1 116px; min-width: 0; min-height: 48px; display: grid; align-content: center; text-align: left; }

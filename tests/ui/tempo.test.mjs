@@ -65,16 +65,11 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     await top();
     await check('song');
     await shot(`${size}-tempo-song`);
-    if (await visible('.key-scale')) {
-      await page.tap('.key-scale');
-      await check('scale chooser');
-      await shot(`${size}-scale-chooser`);
-      assert.ok(await visible('#scale-dialog [data-scaleopt]'), 'scale options shown');
-      assert.ok((await page.js(`document.querySelectorAll('#scale-dialog [data-scaleopt]').length`)) >= 2, 'at least minor and major');
-      await page.tap('#scale-dialog [data-close]');
-    } else {
-      assert.ok(await visible('.song-key'), 'song key shown without a scale button');
-    }
+    await page.tap('.song-key');
+    assert.ok(await page.js("document.querySelector('#scale-dialog').open"));
+    await check('scales');
+    await shot(`${size}-scales`);
+    await page.tap('#scale-dialog [data-close]');
     await page.tap('[data-match="edit"]');
     await check('dialog');
     await shot(`${size}-tempo-dialog`);
@@ -323,6 +318,23 @@ test('setlist songs: own tempo, play mode, and a metronome that follows only whe
   assert.equal(await page.js("document.querySelector('[data-set=\"metronome_enabled\"][data-value=\"false\"]').getAttribute('aria-pressed')"), 'true');
   await tapAlong(500, 6);
   assert.equal(await matchText(), 'Match Our own song, 120 BPM');
+  assert.deepEqual(await page.problems(), []);
+});
+
+test('a tap on the key lists its scales, and a scale opens its page', async () => {
+  await demo();
+  await page.js('void (window.__opened = [], window.open = (url) => { __opened.push(url); })');
+  await openSong('purple rain');
+  await page.tap('.song-key');
+  assert.equal(await page.text('#scale-title'), 'Scales for Bb major');
+  assert.deepEqual(await page.js("[...document.querySelectorAll('.scale-option strong')].map((e) => e.textContent)"), ['Bb major pentatonic', 'G minor pentatonic', 'Bb minor pentatonic']);
+  await shot('scales-purple-rain');
+  await page.tap('.scale-option:nth-child(2)');
+  assert.deepEqual(await page.js('__opened'), ['https://guitarscale.org/g-pentatonic-minor.html']);
+  assert.equal(await page.js("document.querySelector('#scale-dialog').open"), false);
+  await shot('scales-after');
+  await openSong('paranoid');
+  assert.equal(await visible('.song-key'), false);
   assert.deepEqual(await page.problems(), []);
 });
 
