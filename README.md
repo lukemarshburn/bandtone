@@ -4,17 +4,23 @@ Control a JBL BandBox Solo guitar amp from an Android phone, directly over Bluet
 
 This is an unofficial project. It is not made, approved or supported by JBL or Harman. It is an Android port of [BandBox Studio](https://github.com/opethlike/bandbox-studio) for macOS by opethlike and contributors.
 
-**Status:** the code is tested against a simulated amp and against recorded results of the original Python code. This version has **not yet been tried on a real phone and amp**. Use the [checklist](#first-hardware-test) for the first run.
+**Status:** version 0.1.0 was confirmed working on a Galaxy S26 Ultra with a real BandBox Solo. The song tones and setlists in 0.2.0 have been tested with a simulated amp only. They have **not been tried on hardware yet**, and the converted tones have not been checked by ear. Use the [checklist](#first-hardware-test) for the first run.
 
-![Sound screen in the demo](docs/screenshots/412x915-2-sound.png)
+| Find a song | Try it, then keep it | Play a set |
+| --- | --- | --- |
+| ![Songs screen](docs/screenshots/412x915-songs-start.png) | ![A song's tone on the amp](docs/screenshots/412x915-songs-tried.png) | ![Play mode](docs/screenshots/412x915-play.png) |
 
 ## What it does
 
+- Find a song, tap **Try it**, and its guitar tone is set up on the amp: 1257 tones for about 1150 songs, stored in the app
+- Adjust a tone with simple buttons, keep it as a new preset, or go back to your own sound
+- Setlists: put presets in order and switch songs with one tap in a full-screen play mode
 - Load, save, save as and rename presets, with search and a "My presets" filter
 - Change effect models, switch blocks on and off, and adjust their settings
 - Set the guitar volume
 - Drums, metronome, tuner settings and looper
 - Remember a 5-way pickup switch position for each preset, on the phone only
+- Share tones and setlists as text
 - A demo with a simulated amp, for use without hardware
 
 It supports the **Solo only**. It never deletes presets, resets the amp, changes firmware, or records over or clears a loop.
@@ -24,7 +30,7 @@ It supports the **Solo only**. It never deletes presets, resets the amp, changes
 Android 12 or newer is required. Copy the APK to the phone, open it, and allow installing from that source. Or, with USB debugging on:
 
 ```sh
-adb install -r dist/BandTone-0.1.0.apk
+adb install -r dist/BandTone-0.2.0.apk
 ```
 
 ## First use
@@ -42,6 +48,15 @@ Things to know:
 - A new effect model starts with its own settings, and the amp may leave that block off. The app shows what the amp reports.
 - The connection is kept when you leave the app or the screen turns off. Swiping the app away disconnects. After any disconnect, load a preset again before editing. Unsaved changes can then no longer be saved from the app.
 
+## Song tones
+
+Most tones come from the [Guitar Tone Dataset](https://guitartoneadapt.com) by GuitarToneAdapt ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). They were converted automatically into settings for the Solo; [how, and where this is weak](docs/tone-conversion.md). Treat them as starting points. Each tone is labelled *Hand-made*, *Researched* (the dataset lists sources) or *Estimated* (it does not).
+
+- **Try it** only makes unsaved changes. No preset is overwritten. If the preset on the amp was not loaded by the app, it is loaded again first, which replaces unsaved knob changes.
+- **Keep it** always makes a new preset.
+- Setlists are stored on the phone and point at presets on the amp. If a preset is gone or has another name, its song is marked and never loaded.
+- Play mode keeps the screen on. A failed switch is shown and never repeated by itself.
+
 ## Build
 
 You need a JDK (17 or newer) and the Android SDK with `platforms;android-35` and `build-tools;35.0.0`. There is no Gradle and there are no libraries to download.
@@ -57,11 +72,11 @@ The APK is written to `dist/`. Without a release key, the script makes a local d
 ## Tests
 
 ```sh
-npm test                                   # protocol and simulated amp, needs Node 22
+npm test                                   # protocol, tones and simulated amp, needs Node 22
 CHROME=/path/to/chrome npm run test:ui     # the screens, in a real Chrome
 ```
 
-`tests/fixtures` holds results recorded from the original Python code. To record them again, run `python3 tests/make_fixtures.py /path/to/bandbox-studio`.
+`tests/fixtures` holds results recorded from the original Python code. To record them again, run `python3 tests/make_fixtures.py /path/to/bandbox-studio`. After a change to the tone rules, run `node tools/convert_tones.mjs`.
 
 ## How it is built
 
@@ -70,6 +85,7 @@ CHROME=/path/to/chrome npm run test:ui     # the screens, in a real Chrome
 | `app/src` | Java: permissions, finding the amp, one Bluetooth connection, showing the page. It does not know what packets mean |
 | `app/assets/www/core` | JavaScript: protocol, request builders, reply checks, the amp's operations, simulated amp. No screen code, so it also runs in Node |
 | `app/assets/www` | The screens |
+| `tools` | Makes the bundled tones from the dataset |
 
 The page is loaded from inside the app under a fixed address, with a strict content policy. All other addresses are blocked, and the app has no internet permission.
 
@@ -113,6 +129,19 @@ Do these in order, and stop at the first surprise. Write down any message shown.
 18. Edit and save it, load another preset, and load it again.
 19. Looper, only if it is empty: record, stop, play, stop.
 20. Set the amp to a factory preset. Save should offer Save as, and Rename should be off.
+
+**Song tones and setlists** (turn the volume down first)
+
+21. Try *Purple Rain*, Rhythm. Note how long it takes, and any loud jump while the amp model changes.
+22. Compare every block with what the song page lists under Settings. Then tap Back to my sound.
+23. Try a high-gain song, then a clean one. Compare how loud they are.
+24. Tap Stop in the middle of a tone, then Back to my sound.
+25. Change the preset on the amp while a tone is being sent. The app should stop and say so.
+26. Keep a tone. Check that the new preset sounds the same and that the old one did not change.
+27. Make a setlist of three presets and switch between them in play mode. Check that the screen stays on, and turns off as usual after you leave.
+28. Turn the amp off in play mode, then connect again. The app should return to the same song.
+29. Share a tone to a notes app, and import it again as text and as a file.
+30. Update from 0.1.0: the pickup choices should still be there.
 
 ## Licence
 

@@ -2,6 +2,7 @@
 // a time; every failure says whether something may have been sent.
 import { Controls, Uncertain } from './controls.js';
 import { FIRST_USER_ID } from './presets.js';
+import { resolve } from './tones.js';
 
 const UNCERTAIN = 'The amp did not confirm this, so it may or may not have happened. It was not sent again. Read the amp, then load a preset to keep editing.';
 const KEPT_EDITS = 'Your last changes are still shown, but the app can no longer be sure of them. Loading replaces changes that are not saved.';
@@ -83,6 +84,7 @@ export class Panel {
       if (this.state.current) this.state.view = 'stale';
       const wrapped = new Error((error.prefix ?? '') + UNCERTAIN);
       wrapped.uncertain = true;
+      wrapped.partial = error.partial;
       wrapped.detail = error.message;
       throw wrapped;
     } finally {
@@ -109,8 +111,11 @@ const ACTIONS = {
     });
     return { message: this.controls.preview ? 'Amp read. Ready to edit.' : keepEdits ? KEPT_EDITS : '' };
   },
-  async load(presetId) {
-    const { preset, inventory } = await this.controls.selectPreset(presetId);
+  async load(presetId, name) {
+    const { preset, inventory } = await this.controls.selectPreset(presetId, name).catch((error) => {
+      if (error.inventory) this.state.presets = error.inventory;
+      throw error;
+    });
     Object.assign(this.state, { presets: inventory, current: preset, dirty: false, view: 'live', uncertain: false });
     return { message: `${preset.name.trim() || 'Preset'} loaded` };
   },
@@ -119,11 +124,13 @@ const ACTIONS = {
     Object.assign(this.state, { presets: inventory, current: preset, dirty: false });
     return { message: 'Saved on the amp' };
   },
-  async saveAs(presetId, name, genre) {
+  /** `pickup` is the new preset's own choice; without it the source's is copied. */
+  async saveAs(presetId, name, genre, { pickup, onCreated = () => {} } = {}) {
     const { new_preset_id, inventory } = await this.controls.saveAs(presetId, name, genre);
     this.state.presets = inventory;
+    onCreated(new_preset_id);
     let note = '';
-    try { this.pickups.copy(presetId, new_preset_id); } catch { note = ' Its pickup choice could not be stored.'; }
+    try { if (pickup) this.pickups.set(new_preset_id, pickup); else this.pickups.copy(presetId, new_preset_id); } catch { note = ' Its pickup choice could not be stored.'; }
     // The new preset exists now. If loading it fails, never create it again.
     try {
       await ACTIONS.load.call(this, new_preset_id);
@@ -143,6 +150,28 @@ const ACTIONS = {
   async setParameter(presetId, slotId, parameterId, value) { return edited.call(this, await this.controls.setParameter(presetId, slotId, parameterId, value)); },
   async setModel(presetId, slotId, modelId) { return edited.call(this, await this.controls.setModel(presetId, slotId, modelId)); },
   async setActive(presetId, slotId, active) { return edited.call(this, await this.controls.setActive(presetId, slotId, active)); },
+  /**
+   * Put a tone (see tones.js) on the amp as unsaved changes. With `partial` only
+   * the listed blocks change. When it stops early, error.partial says that the
+   * sound on the amp is now a mixture.
+   */
+  async applyTone(presetId, blocks, { partial = false, onStep = () => {}, cancelled } = {}) {
+    const targets = resolve(this.controls.effects, blocks, { partial });
+    let sent = 0;
+    try {
+      return await this.controls.apply(presetId, targets, {
+        cancelled,
+        onStep: (progress) => { sent = progress.done; edited.call(this); onStep(progress); },
+      });
+    } catch (error) {
+      const uncertain = error instanceof Uncertain;
+      if (!sent && !uncertain) throw error;
+      error.partial = true;
+      const text = 'Only part of the tone may be on the amp. ';
+      if (uncertain) error.prefix ??= text; else error.message = text + error.message;
+      throw error;
+    }
+  },
   async readVolume() { return this.controls.readVolume(); },
   async setVolume(level) { return this.controls.setVolume(level); },
   async readTool(control) { return this.controls.readTool(control); },

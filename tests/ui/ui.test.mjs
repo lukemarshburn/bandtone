@@ -17,7 +17,8 @@ const current = () => page.text('#now-name');
 before(async () => { page = await open(); });
 after(() => page.close());
 beforeEach(async () => { await page.size(412, 915); await page.load(); });
-const demo = async () => { await page.tap('#demo'); await page.until("document.querySelector('#now-name').textContent !== 'Choose a preset'"); await page.idle(); };
+// The app opens on Songs. The tests of the older screens start on Sound.
+const demo = async () => { await page.tap('#demo'); await page.until("document.querySelector('#now-name').textContent !== 'Choose a preset'"); await page.idle(); await page.tap('[data-tab="sound"]'); };
 const loadUser = async (id = 52) => {
   await page.tap('#open-presets');
   await page.tap(`[data-preset="${id}"]`);
@@ -218,7 +219,7 @@ test('volume and practice tools', async () => {
   assert.deepEqual(await page.problems(), []);
 });
 
-test('back closes dialogs first, then returns to Sound, then leaves', async () => {
+test('back closes dialogs first, then returns to Songs, then leaves', async () => {
   await demo();
   await page.tap('[data-tab="volume"]');
   await page.tap('#open-presets');
@@ -226,7 +227,7 @@ test('back closes dialogs first, then returns to Sound, then leaves', async () =
   assert.equal(await back(), true);
   assert.equal(await page.js("document.querySelectorAll('dialog[open]').length"), 0);
   assert.equal(await back(), true);
-  assert.equal(await page.js("document.querySelector('#view-sound').hidden"), false);
+  assert.equal(await page.js("document.querySelector('#view-songs').hidden"), false);
   assert.equal(await back(), false);
 });
 
@@ -245,7 +246,7 @@ test('the Android bridge: connect, choose, use, lose the connection', async () =
   // A stand-in for AppBridge that answers from the simulated amp.
   const { identifier } = await page.preload(`window.__calls = []; window.__notes = '{"52":4}';
     window.AmpNative = {
-      version: () => '0.1.0', connect: () => __calls.push('connect'), choose: (id) => __calls.push('choose ' + id),
+      version: () => '0.2.0', loadNote: () => null, saveNote: () => true, keepAwake() {}, connect: () => __calls.push('connect'), choose: (id) => __calls.push('choose ' + id),
       disconnect: () => { __calls.push('disconnect'); setTimeout(() => ampApp.event({ type: 'closed', quiet: true, message: 'x' })); },
       fix: (what) => __calls.push('fix ' + what), loadNotes: () => __notes, saveNotes: (t) => { __notes = t; return true; },
       write: (id, hex) => { __calls.push(hex); if (window.__mute) return; __amp.send(hex); setTimeout(() => ampApp.event({ type: 'write', id, ok: true })); },
@@ -264,6 +265,7 @@ test('the Android bridge: connect, choose, use, lose the connection', async () =
     window.__amp = new SimulatedAmp(effects, { latency: 5, heartbeat: 0 }); __amp.deliver = (hex) => ampApp.event({ type: 'packet', hex });
     ampApp.event({ type: 'ready', mtu: 517 }); })()`);
   await page.idle();
+  await page.tap('[data-tab="sound"]');
   assert.equal(await page.text('#status-label'), 'Connected');
   assert.equal(await current(), 'Neck Blues');
   assert.match(await page.text('.pickup-top'), /Middle \+ neck/, 'pickup notes come from the phone');

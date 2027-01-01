@@ -1,5 +1,6 @@
 // The Solo's operations: read, load, save, edit, volume, practice tools.
 // Port of BandBox Studio's Controls class for one persistent connection.
+import { differences, nextStep, stepsLeft } from './apply.js';
 import { fromHex } from './bytes.js';
 import { EFFECT_FEATURE, mergeReport, modelIdOf, UNKNOWN } from './effects.js';
 import * as looper from './looper.js';
@@ -106,12 +107,18 @@ export class Controls {
     return presets.parsePresetInfo(fromHex(value));
   }
 
-  /** The amp's selected preset, with its saved (not live) settings. */
-  async current() {
+  /** The ID of the amp's selected preset. */
+  async selection() {
     const value = await this.query(presets.readSelection(),
       (raw) => presets.parseSelection(fromHex(raw)).channel === presets.CHANNEL, 'the selected preset', { ackOptional: true });
     const { preset_id } = presets.parseSelection(fromHex(value));
     this.reportedSelection = preset_id;
+    return preset_id;
+  }
+
+  /** The amp's selected preset, with its saved (not live) settings. */
+  async current() {
+    const preset_id = await this.selection();
     const info = await this.details(preset_id);
     if (this.reportedSelection !== preset_id) throw new Error('The preset changed while it was being read. Read the amp again.');
     return info;
@@ -128,9 +135,15 @@ export class Controls {
     try { return await read(); } catch (error) { this.preview = null; throw new Uncertain(error.message); }
   }
 
-  async selectPreset(presetId) {
+  /** With `name`, nothing is sent unless the amp still has the preset under that name. */
+  async selectPreset(presetId, name) {
     const list = await this.inventory();
     if (!list.some((p) => p.preset_id === presetId)) throw new Error('That preset is no longer on the amp. Read the amp again.');
+    if (name !== undefined && list.find((p) => p.preset_id === presetId).name.trim() !== name.trim()) {
+      const error = new Error('That preset has another name now, so it was not loaded.');
+      error.inventory = list;
+      throw error;
+    }
     const request = presets.select(presetId);
     await this.exchange(request, (raw) => raw === request.value_hex);
     this.preview = null; // The old preset's live settings are gone.
@@ -214,9 +227,61 @@ export class Controls {
 
   async setActive(presetId, slotId, active) {
     const slot = await this.editableSlot(presetId, slotId);
+    return this.effect(this.switchRequest(presetId, slot, active));
+  }
+
+  /**
+   * Bring the live sound to `targets` (see tones.js) as one guarded sequence.
+   * Nothing is stored and no write is repeated. It stops at the first problem.
+   *
+   * Single edits read the selected preset before every write. Here that is done
+   * once before the first write and once after the last. In between, every write
+   * names its preset and every reply must name the same one, and a selection
+   * report from the amp stops the sequence before the next write. If the amp
+   * changed presets without any report, the last check finds it. The worst case
+   * is then unsaved changes to a live sound; no stored preset can be touched.
+   */
+  async apply(presetId, targets, { onStep = () => {}, cancelled = () => false } = {}) {
+    const checkSelected = (selected) => {
+      if (selected === presetId) return;
+      this.preview = null;
+      throw new Error('The preset was changed on the amp, so nothing more was sent.');
+    };
+    this.requirePreview(presetId);
+    checkSelected(await this.selection());
+    const sent = new Set();
+    for (;;) {
+      checkSelected(this.reportedSelection);
+      const live = this.requirePreview(presetId);
+      const step = nextStep(live, targets);
+      if (!step) break;
+      if (cancelled()) { const stop = new Error('Stopped.'); stop.cancelled = true; throw stop; }
+      // Being asked for the same write again means that something undid it.
+      if (sent.has(step.key)) throw new Error('A setting was changed on the amp at the same time.');
+      sent.add(step.key);
+      await this.effect(this.requestFor(presetId, live, step));
+      onStep({ done: sent.size, left: stepsLeft(this.requirePreview(presetId), targets) });
+    }
+    if (sent.size) {
+      try { checkSelected(await this.readBack(() => this.selection())); } catch (error) {
+        if (error instanceof Uncertain) error.prefix = 'All settings were sent, but the last check failed. ';
+        throw error;
+      }
+    }
+    return { writes: sent.size, differences: differences(this.requirePreview(presetId), targets) };
+  }
+
+  requestFor(presetId, live, step) {
+    const slot = live.slots.find((s) => s.slot_id === step.slot_id);
+    if (step.kind === 'model') return this.effects.setModel(presetId, step.slot_id, modelIdOf(slot), step.model_id);
+    if (step.kind === 'set') return this.effects.setParameter(presetId, slot, step.parameter_id, step.value);
+    return this.switchRequest(presetId, slot, step.active);
+  }
+
+  switchRequest(presetId, slot, active) {
     // With an unknown state both choices are a real change.
     if (slot.bypass_raw === UNKNOWN) slot.bypass_raw = active ? 1 : 0;
-    return this.effect(this.effects.setBypass(presetId, slot, active));
+    return this.effects.setBypass(presetId, slot, active);
   }
 
   async effect(request) {

@@ -1,0 +1,17 @@
+[
+  { "song": "Purple Rain", "artist": "Prince", "genre": "Pop", "part": "rhythm", "pickup": 2,
+    "blocks": { "COM": ["Compressor", { "Thresh": 55, "Ratio": 300, "Attack": 65, "Output": 48 }], "AMP": ["American Clean", { "Drive": 30, "Bass": 50, "Mid": 50, "Treble": 60, "Volume": 72 }], "CAB": ["TR65 2x12", {}],
+      "MOD": ["Chorus", { "Speed": 22, "Depth": 55, "Mix": 45 }], "DLY": ["Analog Echo", { "Time": 530, "Fdbk": 30, "Mix": 24 }], "RVB": ["Reverb", { "PreDelay": 24, "Decay": 65, "Mix": 45 }] } },
+  { "song": "Purple Rain", "artist": "Prince", "genre": "Pop", "part": "solo", "pickup": 1,
+    "blocks": { "COM": ["Compressor", { "Thresh": 50, "Ratio": 300, "Attack": 65, "Output": 48 }], "WAH": ["Precision Drive", { "Drive": 72, "Bright": 42, "Level": 40 }], "AMP": ["American Clean", { "Drive": 48, "Bass": 50, "Mid": 64, "Treble": 54, "Volume": 52 }], "CAB": ["TR65 2x12", {}],
+      "MOD": ["Chorus", { "Speed": 22, "Depth": 40, "Mix": 25 }], "DLY": ["Analog Echo", { "Time": 530, "Fdbk": 38, "Mix": 32 }], "RVB": ["Reverb", { "PreDelay": 24, "Decay": 65, "Mix": 42 }] } },
+  { "song": "Creep", "artist": "Stone Temple Pilots", "genre": "Indie and alternative", "part": "main", "pickup": 5,
+    "blocks": { "COM": ["Compressor", { "Thresh": 60, "Ratio": 250, "Attack": 65, "Output": 48 }], "AMP": ["Yellow Tweed", { "Drive": 32, "Bass": 52, "Mid": 58, "Treble": 48, "Volume": 55 }], "CAB": ["Voks 2x12", {}],
+      "MOD": ["Chorus", { "Speed": 18, "Depth": 30, "Mix": 18 }], "RVB": ["Reverb", { "PreDelay": 24, "Decay": 38, "Mix": 22 }] } },
+  { "song": "Something in the Way", "artist": "Nirvana", "genre": "Indie and alternative", "part": "main", "pickup": 5,
+    "blocks": { "COM": ["Compressor", { "Thresh": 55, "Ratio": 300, "Attack": 16, "Output": 45 }], "AMP": ["Acoustic Amp", { "Notch": 8, "Bass": 46, "Mid": 58, "Treble": 12, "Volume": 70 }],
+      "RVB": ["Reverb", { "PreDelay": 0, "Decay": 25, "Mix": 12 }] } },
+  { "song": "Slow Dancing in a Burning Room", "artist": "John Mayer", "genre": "Blues", "part": "main", "pickup": 4,
+    "blocks": { "COM": ["Compressor", { "Thresh": 60, "Ratio": 250, "Attack": 65, "Output": 48 }], "WAH": ["Precision Drive", { "Drive": 24, "Bright": 32, "Level": 42 }], "AMP": ["American Clean", { "Drive": 42, "Bass": 54, "Mid": 62, "Treble": 50, "Volume": 62 }], "CAB": ["TR65 2x12", {}],
+      "DLY": ["Analog Echo", { "Time": 450, "Fdbk": 20, "Mix": 12 }], "RVB": ["Reverb", { "PreDelay": 24, "Decay": 45, "Mix": 28 }] } }
+]

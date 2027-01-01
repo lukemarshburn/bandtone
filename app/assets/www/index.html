@@ -36,6 +36,22 @@
       </ul>
     </section>
 
+    <section id="view-songs" aria-label="Songs" hidden>
+      <div id="songs-home">
+        <div class="segments" role="group" aria-label="Songs"><button data-songs-view="find">Find a song</button><button data-songs-view="lists">Setlists</button></div>
+        <div id="songs-find">
+          <input id="song-search" class="field" type="search" placeholder="Song or artist" aria-label="Search songs and artists" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" maxlength="80">
+          <div id="song-list"></div>
+        </div>
+        <div id="setlists" hidden></div>
+      </div>
+      <div id="song-page" hidden>
+        <div id="song-head"></div>
+        <div id="tone-actions" class="card tone-actions"></div>
+        <div id="tone-details"></div>
+      </div>
+    </section>
+
     <section id="view-sound" hidden>
       <div id="sound-state"></div>
       <h2>Pickups</h2>
@@ -71,6 +87,7 @@
       <button id="save" class="button primary" data-request hidden>Save</button>
     </div>
     <nav class="tabs" aria-label="Sections">
+      <button data-tab="songs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg>Songs</button>
       <button id="tab-presets" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Presets</button>
       <button data-tab="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v5m0 4v7M17 4v9m0 4v3M4 11h6M14 15h6"/></svg>Sound</button>
       <button data-tab="volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4zM17 9a4 4 0 0 1 0 6"/></svg>Volume</button>
@@ -101,11 +118,49 @@
     <form id="name-form" novalidate>
       <h2 id="name-title"></h2>
       <p id="name-text"></p>
-      <label for="name-input">Preset name</label>
+      <label id="name-label" for="name-input">Preset name</label>
       <input id="name-input" class="field" maxlength="48" autocomplete="off" enterkeyhint="done">
       <p id="name-error" class="field-error" role="alert"></p>
       <div class="box-actions"><button type="button" class="button" data-close>Cancel</button><button id="name-submit" type="submit" class="button primary"></button></div>
     </form>
+  </dialog>
+
+  <dialog id="stage-dialog" class="sheet full stage" aria-labelledby="stage-title">
+    <div class="sheet-head"><h1 id="stage-title"></h1><button class="icon-button" data-close aria-label="Leave play mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div id="stage-now" class="stage-now" aria-live="polite"></div>
+    <p id="stage-status" class="stage-status" role="status"></p>
+    <p id="stage-after" class="stage-after"></p>
+    <ol id="stage-list" class="stage-list"></ol>
+    <div class="stage-buttons"><button id="stage-previous" class="button" data-lists="go">Previous</button><button id="stage-next" class="button primary" data-lists="go">Next</button></div>
+  </dialog>
+
+  <dialog id="entry-dialog" class="box" aria-labelledby="entry-heading">
+    <form id="entry-form" novalidate>
+      <h2 id="entry-heading">Song in this setlist</h2>
+      <p id="entry-trouble" class="warn"></p>
+      <label for="entry-title">Title</label>
+      <input id="entry-title" class="field" maxlength="80" autocomplete="off">
+      <label for="entry-note">Note</label>
+      <input id="entry-note" class="field" maxlength="80" placeholder="For example: capo 2" autocomplete="off">
+      <button type="button" id="entry-preset" class="button wide" data-lists="entry-preset"></button>
+      <button type="button" class="button wide" data-lists="entry-remove">Remove from setlist</button>
+      <div class="box-actions"><button type="button" class="button" data-close>Cancel</button><button type="submit" class="button primary">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="picker-dialog" class="sheet full" aria-labelledby="picker-title">
+    <div class="sheet-head"><h2 id="picker-title"></h2><button class="icon-button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <input id="picker-search" class="field" type="search" placeholder="Search presets" aria-label="Search presets" autocomplete="off">
+    <div id="picker-list" class="picker-list"></div>
+  </dialog>
+
+  <dialog id="import-dialog" class="box" aria-labelledby="import-title">
+    <h2 id="import-title">Import a tone or setlist</h2>
+    <p>Paste the whole message that you received.</p>
+    <textarea id="import-text" class="field" rows="5" aria-label="Shared message" spellcheck="false"></textarea>
+    <p id="import-error" class="field-error" role="alert"></p>
+    <button id="import-file" class="button wide" data-songs="file">Choose a file instead</button>
+    <div class="box-actions"><button class="button" data-close>Cancel</button><button class="button primary" data-songs="add">Import</button></div>
   </dialog>
 
   <dialog id="confirm-dialog" class="box" aria-labelledby="confirm-title">
@@ -120,7 +175,9 @@
       <p><b>@APP_NAME@ <span id="version"></span></b></p>
       <p>An unofficial app for the JBL BandBox Solo. It is not made, approved or supported by JBL or Harman. Their names are used only to say which amp it works with.</p>
       <p>Based on BandBox Studio for macOS by opethlike and contributors:<br>github.com/opethlike/bandbox-studio</p>
-      <p>The app talks to the amp over Bluetooth and has no internet access. Your pickup choices stay on this phone.</p>
+      <p>The song tones come from the Guitar Tone Dataset, copyright 2026 GuitarToneAdapt (guitartoneadapt.com), licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changes: the amp settings, gear notes, effects and pickups were converted automatically into settings for the Solo, and the texts were shortened. GuitarToneAdapt does not endorse this app. Five more tones were made by hand. None of the converted tones has been checked by ear.</p>
+      <p>Song and artist names are used only to say which tone is which.</p>
+      <p>The app talks to the amp over Bluetooth and has no internet access. Your pickup choices, favourites and setlists stay on this phone.</p>
       <p>While connected, it keeps the connection when you leave the app or the screen turns off, and shows a notification if Android allows it. Swiping the app away disconnects. The sound on the amp stays as it is.</p>
       <h3>Licences</h3>
       <pre id="licences"></pre>

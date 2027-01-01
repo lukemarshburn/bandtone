@@ -1,0 +1,277 @@
+// Setlists and play mode. Switching songs is one guarded preset load; whole
+// tones are never sent from here.
+import * as android from './android.js';
+import { PICKUPS } from './core/pickups.js';
+import { Player, Setlists, statusOf } from './core/setlists.js';
+import { $, esc, icon, pageHead, plural, put } from './view.js';
+
+const TROUBLE = { gone: 'Its preset is not on this amp. Tap to choose one.', renamed: 'Its preset has another name now. Tap to choose one.' };
+
+export function createSetlists(app) {
+  const { panel, snapshot, ask, notify, openName, displayName, isUser } = app;
+  let setlists = new Setlists();
+  let open = null; // ID of the setlist that is shown
+  let editing = null; // ID of the entry in the dialog
+  let picking = null; // what the picker shows and does
+  let player = null;
+  let inDemo = false;
+  let resume = null; // play mode to return to after the connection was lost
+
+  const pickup = (state, entry) => (statusOf(entry, state.presets) === 'ok' ? PICKUPS.find((p) => p.position === state.pickups[entry.preset_id]) : undefined);
+  /** Run a change. Storage problems and limits are shown, never thrown. */
+  function change(action) {
+    try { return action() ?? true; } catch (error) { notify(error.message || 'The phone could not store this.', 'error'); return undefined; }
+  }
+
+  // ---- Lists ----
+
+  function render(state) {
+    const list = setlists.get(open);
+    put($('#setlists'), list ? page(list, state) : overview());
+    if ($('#picker-dialog').open) renderPicker();
+  }
+
+  const listRow = (l, action) => `<button class="song" data-lists="${action}" data-id="${l.id}"><span class="song-text"><strong>${esc(l.name)}</strong><small>${plural(l.entries.length, 'song')}</small></span></button>`;
+
+  const overview = () => `${setlists.lists.length ? `<div class="songs">${setlists.lists.map((l) => listRow(l, 'open')).join('')}</div>`
+    : '<p class="empty">A setlist holds the songs of a show in order. In play mode you switch between them with one tap.</p>'}<button class="button wide" data-lists="new">New setlist</button>`;
+
+  function entryRow(entry, i, count, state) {
+    const status = statusOf(entry, state.presets);
+    const position = pickup(state, entry);
+    const detail = status === 'ok' ? [position && `Position ${position.position}`, entry.note].filter(Boolean).map(esc).join(' · ') : `<span class="warn">${TROUBLE[status]}</span>`;
+    const move = (by, name, off) => `<button class="icon-button" data-lists="move" data-id="${entry.id}" data-by="${by}" data-focus="move-${entry.id}-${by}" aria-label="Move ${esc(entry.title)} ${name}"${off ? ' disabled' : ''}>${icon(name)}</button>`;
+    return `<li class="entry"><button class="song" data-lists="entry" data-id="${entry.id}" data-focus="entry-${entry.id}"><span class="entry-number">${i + 1}</span><span class="song-text"><strong>${esc(entry.title)}</strong>${detail ? `<small>${detail}</small>` : ''}</span></button>${move(-1, 'up', i === 0)}${move(1, 'down', i === count - 1)}</li>`;
+  }
+
+  function page(list, state) {
+    const { entries } = list;
+    const place = setlists.place?.list === list.id ? entries.findIndex((e) => e.id === setlists.place.entry) : -1;
+    const start = place > 0
+      ? `<div class="row-actions list-actions"><button class="button primary" data-lists="play" data-from="place">Continue at ${place + 1}</button><button class="button" data-lists="play" data-from="">From the start</button></div>`
+      : '<div class="list-actions"><button class="button primary big" data-lists="play" data-from="">Play</button></div>';
+    const songs = entries.length ? `${start}<ol class="songs entries">${entries.map((e, i) => entryRow(e, i, entries.length, state)).join('')}</ol>` : '<p class="empty">No songs yet.</p>';
+    return `${pageHead(list.name, { text: plural(entries.length, 'song') })}${songs}
+      <button class="button wide" data-lists="add">Add songs</button>
+      <div class="row-actions"><button class="button" data-lists="rename">Rename</button><button class="button" data-lists="duplicate">Duplicate</button><button class="button" data-lists="delete">Delete</button>${android.available ? '<button class="button" data-lists="share">Share</button>' : ''}</div>`;
+  }
+
+  // ---- Picker: presets for a setlist, or a setlist for a preset ----
+
+  function pick(options) {
+    picking = { count: 0, ...options };
+    $('#picker-title').textContent = options.title;
+    $('#picker-search').value = '';
+    $('#picker-search').hidden = !options.presets;
+    renderPicker();
+    $('#picker-dialog').showModal();
+    $('#picker-list').scrollTop = 0;
+  }
+
+  function renderPicker() {
+    if (!picking.presets) {
+      put($('#picker-list'), `<div class="songs">${setlists.lists.map((l) => listRow(l, 'picked')).join('')}<button class="song" data-lists="picked" data-id="new"><span class="song-text"><strong>New setlist</strong></span></button></div>`);
+      return;
+    }
+    const query = $('#picker-search').value.trim().toLowerCase();
+    const presets = snapshot().presets.map((p, i) => ({ ...p, number: i + 1 })).filter((p) => `${p.number} ${p.name}`.toLowerCase().includes(query));
+    const kept = new Set(app.keptPresets().map((k) => k.preset_id));
+    const row = (p) => `<button class="song" data-lists="picked" data-id="${p.preset_id}"><span class="entry-number">${p.number}</span><span class="song-text"><strong>${esc(displayName(p))}</strong></span></button>`;
+    const group = (title, items) => (items.length ? `<h2>${title}</h2><div class="songs">${items.map(row).join('')}</div>` : '');
+    const html = group('Kept songs', presets.filter((p) => kept.has(p.preset_id)))
+      + group('My presets', presets.filter((p) => isUser(p.preset_id) && !kept.has(p.preset_id)))
+      + group('Factory', presets.filter((p) => !isUser(p.preset_id)));
+    put($('#picker-list'), html || '<p class="empty">No presets match.</p>');
+  }
+
+  const presetOf = (id) => snapshot().presets.find((p) => p.preset_id === Number(id));
+
+  /** Put a preset that is on the amp into a setlist of the player's choice. */
+  function addPreset(presetId, title) {
+    const add = (id) => {
+      if (!change(() => setlists.add(id, presetOf(presetId), title))) return;
+      $('#picker-dialog').close();
+      notify(`Added to “${setlists.get(id).name}”`, 'done');
+      app.render();
+    };
+    const fresh = () => nameList('New setlist', '', (name) => { const id = change(() => setlists.create(name)); if (id) add(id); });
+    if (!setlists.lists.length) { fresh(); return; }
+    pick({ title: 'Add to which setlist?', picked: (id) => { if (id === 'new') { $('#picker-dialog').close(); fresh(); } else add(Number(id)); } });
+  }
+
+  const nameList = (title, value, submit) => openName('setlist', { title, value, label: 'Setlist name', submit });
+
+  // ---- Play mode ----
+
+  async function play(from) {
+    // Asked once here, so that no question can interrupt a song later.
+    if (panel.busy || !await app.confirmLoss()) return;
+    app.clearDrafts();
+    startPlayer(open);
+    if (from && setlists.place?.list === open) player.current = setlists.place.entry;
+    showStage();
+  }
+
+  function startPlayer(listId) {
+    const load = async (entry) => { await panel.act('load', entry.preset_id, entry.preset_name); app.tried(); };
+    player = new Player({ setlists, listId, load, inventory: () => panel.state.presets, onChange: renderStage });
+  }
+
+  function showStage() {
+    notify('');
+    renderStage();
+    $('#stage-dialog').showModal();
+    $('#stage-next').focus({ preventScroll: true });
+    android.keepAwake(true);
+    followStage();
+  }
+
+  function leaveStage() {
+    if (!player) return;
+    player = null;
+    android.keepAwake(false);
+  }
+
+  const followStage = () => $('#stage-list [aria-current]')?.scrollIntoView({ block: 'nearest' });
+
+  function renderNow(state, current) {
+    const { entries } = player;
+    if (!current) {
+      put($('#stage-now'), `<p class="stage-label">${plural(entries.length, 'song')}</p><h2>Ready</h2><p class="stage-note">Tap Next to load the first song.</p>`);
+      return;
+    }
+    const onAmp = !state.uncertain && state.current?.preset_id === current.preset_id;
+    const position = pickup(state, current);
+    put($('#stage-now'), `<p class="stage-label">${entries.indexOf(current) + 1} of ${entries.length}${onAmp ? '' : ' · not on the amp now'}</p><h2>${esc(current.title)}</h2>
+      ${position ? `<p class="stage-pickup"><b>${position.position}</b><span>${position.name}</span></p>` : ''}${current.note ? `<p class="stage-note">${esc(current.note)}</p>` : ''}`);
+  }
+
+  function renderStage() {
+    if (!player) return;
+    const state = snapshot();
+    const { entries } = player;
+    const find = (id) => entries.find((e) => e.id === id);
+    const current = find(player.current);
+    const pending = find(player.pending);
+    const failed = player.failed && find(player.failed.entry);
+    $('#stage-title').textContent = setlists.get(player.listId).name;
+    renderNow(state, current);
+
+    $('#stage-status').className = `stage-status${pending ? ' pending' : failed ? ' failed' : ''}`;
+    $('#stage-status').textContent = pending ? `Loading ${pending.title}` : failed ? `${failed.title} was not loaded. ${player.failed.message}` : '';
+
+    const previous = player.neighbour(-1).entry;
+    const { entry: next, skipped } = player.neighbour(1);
+    const skips = skipped ? ` <span>(skips ${skipped} that ${skipped === 1 ? 'needs' : 'need'} attention)</span>` : '';
+    put($('#stage-after'), next ? `<span>Next</span> <strong>${esc(next.title)}</strong>${skips}` : current ? '<span>Last song</span>' : '');
+    // Not the disabled attribute: a button that loses focus on every switch is hard to use without looking.
+    for (const [id, target] of [['#stage-previous', previous], ['#stage-next', next]]) {
+      $(id).dataset.id = target?.id ?? '';
+      $(id).setAttribute('aria-disabled', String(!!pending || state.busy || !target));
+    }
+
+    put($('#stage-list'), entries.map((e, i) => {
+      const ok = statusOf(e, state.presets) === 'ok';
+      const note = !ok ? 'Needs attention' : e === pending ? 'Loading' : e === failed ? 'Not loaded' : pickup(state, e)?.position ?? '';
+      return `<li><button class="song" data-lists="go" data-id="${e.id}" data-focus="stage-${e.id}"${e === current ? ' aria-current="true"' : ''}><span class="entry-number">${i + 1}</span><span class="song-text"><strong>${esc(e.title)}</strong>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span><span class="count${ok ? '' : ' warn'}">${note}</span></button></li>`;
+    }).join(''));
+  }
+
+  async function go(id) {
+    if (!player || !id || panel.busy) return;
+    const mine = player;
+    if (await mine.go(Number(id)) && player === mine) followStage();
+  }
+
+  // ---- Actions ----
+
+  function show(id) { open = id; app.render(); $('#main').scrollTop = 0; }
+
+  function showEntryPreset() {
+    const entry = setlists.entry(open, editing);
+    const status = statusOf(entry, snapshot().presets);
+    $('#entry-preset').textContent = `Preset: ${entry.preset_name.trim() || 'none'}`;
+    $('#entry-trouble').textContent = status === 'gone' ? 'This preset is not on the amp. Choose one below.' : status === 'renamed' ? 'The amp has another preset in this place now. Choose one below.' : '';
+  }
+
+  const DO = {
+    open: (d) => show(Number(d.id)),
+    new: () => nameList('New setlist', '', (name) => { const id = change(() => setlists.create(name)); if (id) show(id); }),
+    rename: () => nameList('Rename setlist', setlists.get(open).name, (name) => { change(() => setlists.rename(open, name)); app.render(); }),
+    duplicate: () => { const id = change(() => setlists.duplicate(open)); if (id) { show(id); notify('Duplicated', 'done'); } },
+    delete: async () => {
+      if (!await ask('Delete this setlist?', `“${setlists.get(open).name}” is removed from this phone. The presets on the amp stay as they are.`, 'Delete')) return;
+      if (change(() => setlists.remove(open))) show(null);
+    },
+    share: () => android.share(setlists.share(open, snapshot().pickups)),
+    add: () => pick({ title: 'Add songs', presets: true, picked: (id) => {
+      const preset = presetOf(id);
+      if (!change(() => setlists.add(open, preset, displayName(preset)))) return;
+      picking.count += 1;
+      $('#picker-title').textContent = `Added ${plural(picking.count, 'song')}`;
+      app.render();
+    } }),
+    picked: (d) => picking.picked(d.id),
+    move: (d) => { change(() => setlists.move(open, Number(d.id), Number(d.by))); app.render(); },
+    entry: (d) => {
+      editing = Number(d.id);
+      const entry = setlists.entry(open, editing);
+      $('#entry-title').value = entry.title;
+      $('#entry-note').value = entry.note;
+      showEntryPreset();
+      $('#entry-dialog').showModal();
+    },
+    'entry-preset': () => pick({ title: 'Choose the preset', presets: true, picked: (id) => {
+      if (!change(() => setlists.edit(open, editing, { preset: presetOf(id) }))) return;
+      $('#picker-dialog').close();
+      showEntryPreset();
+      app.render();
+    } }),
+    'entry-remove': () => { change(() => setlists.removeEntry(open, editing)); $('#entry-dialog').close(); app.render(); },
+    play: (d) => play(d.from),
+    go: (d) => go(d.id),
+  };
+
+  $('#entry-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    change(() => setlists.edit(open, editing, { title: $('#entry-title').value, note: $('#entry-note').value }));
+    $('#entry-dialog').close();
+    app.render();
+  });
+  $('#picker-search').addEventListener('input', renderPicker);
+  $('#stage-dialog').addEventListener('close', () => {
+    if ($('#stage-dialog').open) return; // opened again meanwhile
+    leaveStage();
+    app.render();
+  });
+
+  return {
+    render, renderStage, addPreset,
+    up() { if (open === null) return false; open = null; return true; },
+    click(d) { void DO[d.lists](d); },
+    presetRenamed(id, before, after) { change(() => setlists.presetRenamed(id, before, after)); },
+    import(data) { open = setlists.import(data, snapshot().presets); },
+    connected(demo) { inDemo = demo; setlists = new Setlists(demo ? undefined : android.store('setlists')); if (!setlists.get(open)) open = null; },
+    /** Remember play mode, unless the player disconnected on purpose. */
+    disconnected(unexpected) {
+      if (inDemo) return; // the real amp's place waits while the demo is open
+      if (!unexpected) resume = null;
+      else if (player) resume = { list: player.listId, name: setlists.get(player.listId).name, current: player.current, pending: player.pending };
+      leaveStage();
+    },
+    resuming: () => resume?.name,
+    /** After reading the amp again: back to the same song. Nothing is loaded without a tap. */
+    resume() {
+      if (inDemo) return;
+      const from = resume;
+      resume = null;
+      if (!from || !setlists.get(from.list)) return;
+      open = from.list;
+      startPlayer(from.list);
+      // The switch that was cut off did happen if the amp is on that preset now.
+      const cut = setlists.entry(from.list, from.pending);
+      player.current = cut && cut.preset_id === panel.state.current?.preset_id ? cut.id : from.current;
+      showStage();
+    },
+  };
+}

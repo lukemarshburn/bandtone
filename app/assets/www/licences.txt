@@ -48,3 +48,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+Guitar Tone Dataset
+https://guitartoneadapt.com/guitar-tone-dataset/
+https://github.com/Pera-Labs/guitar-tone-dataset
+
+Copyright (c) 2026 GuitarToneAdapt (https://guitartoneadapt.com)
+Licensed under the Creative Commons Attribution 4.0 International License:
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+Changes: amp settings, gear notes, effects and pickups were converted
+automatically into settings for the BandBox Solo, texts were shortened, and
+entries were grouped into songs. Provided "as is", without warranty of any
+kind. GuitarToneAdapt does not endorse this app.

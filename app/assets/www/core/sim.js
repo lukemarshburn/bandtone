@@ -23,6 +23,7 @@ export class SimulatedAmp {
     this.selected = 52;
     this.plugged = plugged;
     this.volume = 12;
+    this.afterModelChange = 1; // on/off state of a block after a model change: 1 is off
     this.presets = [...FACTORY, ...USER].map((name, i) => ({
       preset_id: i < FACTORY.length ? i + 1 : 51 + i - FACTORY.length, genre: i % 5, name, slots: this.makeSlots(i),
     }));
@@ -137,7 +138,7 @@ export class SimulatedAmp {
     if (v[2] === 1) { this.live[index].bypass_raw = v[6]; return report(1); }
     // Seen on the real amp: a new model starts with its own values and may be off.
     const model = this.effects.models.get(modelIdOf({ algorithm_id: v[4], config_id: v[5] }));
-    this.live[index] = { ...this.freshSlot(model), bypass_raw: 1 };
+    this.live[index] = { ...this.freshSlot(model), bypass_raw: this.afterModelChange };
     return report(0);
   }
 

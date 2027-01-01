@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -22,6 +23,7 @@ import android.util.Log;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -38,9 +40,13 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Shows the bundled web page and connects it to the amp. */
 public final class MainActivity extends Activity implements AmpConnection.Listener {
@@ -52,7 +58,11 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
     };
     private static final int ASK_PERMISSIONS = 1;
     private static final int ASK_BLUETOOTH = 2;
+    private static final int OPEN_FILE = 3;
     private static final int MAX_PACKET = 512;
+    /** Far more than one shared tone needs. */
+    private static final int MAX_FILE = 64 * 1024;
+    private static final Set<String> NOTES = Set.of("songs", "kept", "setlists");
     private static final Map<String, String> TYPES = Map.of("html", "text/html", "js", "text/javascript",
             "css", "text/css", "json", "application/json", "txt", "text/plain");
 
@@ -188,10 +198,17 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
         web.loadUrl(HOME);
     }
 
+    /** Only while the page shows play mode. This needs no permission. */
+    private void keepAwake(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
     private void closePage() {
         if (web == null) return;
         WebView old = web;
         web = null;
+        keepAwake(false);
         root.removeView(old);
         old.removeJavascriptInterface("AmpNative");
         old.destroy();
@@ -322,6 +339,33 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
             return notes().edit().putString("pickups", text).commit();
         }
 
+        /** Favourites, kept songs and setlists. The pickup choices of version 0.1.0 keep their own key. */
+        @JavascriptInterface
+        public String loadNote(String name) {
+            return NOTES.contains(name) ? notes().getString(name, null) : null;
+        }
+
+        @JavascriptInterface
+        public boolean saveNote(String name, String text) {
+            return NOTES.contains(name) && notes().edit().putString(name, text).commit();
+        }
+
+        @JavascriptInterface
+        public void share(String text) {
+            run(() -> startActivity(Intent.createChooser(
+                    new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)));
+        }
+
+        @JavascriptInterface
+        public void keepAwake(boolean on) {
+            run(() -> MainActivity.this.keepAwake(on));
+        }
+
+        @JavascriptInterface
+        public void openFile() {
+            run(MainActivity.this::askForFile);
+        }
+
         private SharedPreferences notes() {
             return getSharedPreferences("notes", MODE_PRIVATE);
         }
@@ -393,9 +437,54 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
         else tell(event("closed", "message", text + " If Android does not ask again, allow it in the app settings.", "fix", "settings"));
     }
 
+    // ---- Import a shared tone. Android's picker gives access to the chosen file only. ----
+
+    @SuppressWarnings("deprecation") // The replacement needs AndroidX.
+    private void askForFile() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"text/*", "application/json", "application/octet-stream"});
+        try {
+            startActivityForResult(pick, OPEN_FILE);
+        } catch (ActivityNotFoundException missing) {
+            tell(event("file", "error", "This phone has no file picker. Paste the text instead."));
+        }
+    }
+
+    /** The file may come from a slow or online folder, so it is read on its own thread. */
+    private void readFile(Uri file) {
+        new Thread(() -> {
+            JSONObject answer;
+            try (InputStream in = getContentResolver().openInputStream(file)) {
+                byte[] bytes = in == null ? new byte[0] : readUpTo(in, MAX_FILE + 1);
+                answer = bytes.length > MAX_FILE ? event("file", "error", "This file is too large to be a tone.")
+                        : event("file", "text", new String(bytes, StandardCharsets.UTF_8));
+            } catch (IOException | RuntimeException unreadable) {
+                answer = event("file", "error", "The file could not be read.");
+            }
+            JSONObject result = answer;
+            main.post(() -> tell(result));
+        }, "read-file").start();
+    }
+
+    /** InputStream.readNBytes needs Android 13. */
+    private static byte[] readUpTo(InputStream in, int limit) throws IOException {
+        byte[] buffer = new byte[limit];
+        int length = 0;
+        while (length < limit) {
+            int count = in.read(buffer, length, limit - length);
+            if (count < 0) break;
+            length += count;
+        }
+        return Arrays.copyOf(buffer, length);
+    }
+
     @Override
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == OPEN_FILE) {
+            if (result == RESULT_OK && data != null && data.getData() != null) readFile(data.getData());
+            return;
+        }
         if (request != ASK_BLUETOOTH || !connectWanted) return;
         connectWanted = false;
         if (result == RESULT_OK) startConnecting();

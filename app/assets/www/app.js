@@ -10,11 +10,8 @@ import { Panel } from './core/panel.js';
 import { PICKUPS, PickupNotes } from './core/pickups.js';
 import { FIRST_USER_ID } from './core/presets.js';
 import { SimulatedAmp } from './core/sim.js';
-
-const $ = (selector) => document.querySelector(selector);
-const $$ = (selector) => [...document.querySelectorAll(selector)];
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+import { createSongs } from './songs.js';
+import { $, $$, esc, plural } from './view.js';
 
 const BLOCKS = { GAT: ['Gate', 'Noise gate'], COM: ['Comp', 'Compressor'], WAH: ['Wah', 'Drive and wah'], AMP: ['Amp', 'Amplifier'],
   CAB: ['Cab', 'Cabinet'], MOD: ['Mod', 'Modulation'], DLY: ['Delay', 'Delay'], RVB: ['Reverb', 'Reverb'] };
@@ -40,9 +37,10 @@ const choiceName = (value) => CHOICE_NAMES[value] ?? value.replaceAll('_', ' ').
 
 let effects;
 let panel;
+let songs;
 let session = null; // { link, stop } while connected
 let connecting = null; // null, or { text, devices }
-const ui = { tab: 'sound', group: 'drum', slotId: 3, filter: 'all', problem: null };
+const ui = { tab: 'songs', group: 'drum', slotId: 3, filter: 'all', problem: null };
 const drafts = { values: new Map(), models: new Map(), tools: new Map(), volume: null };
 const readings = { tools: new Map(), volume: null };
 
@@ -113,8 +111,9 @@ function startSession(transport, demo, stop) {
   drafts.tools.clear();
   drafts.volume = null;
   clearDrafts();
+  songs.connected(demo);
   panel.attach(link, { demo, pickups: new PickupNotes(demo ? undefined : android.notes) });
-  void run('Reading your amp', () => panel.act('refresh'));
+  void run('Reading your amp', () => panel.act('refresh')).then((read) => { if (read && session?.link === link) songs.resume(); });
   return link;
 }
 
@@ -129,6 +128,8 @@ function endSession(reason, problem = null) {
       problem = { ...problem, message: `${problem.message} Your unsaved changes may still be on the amp until another preset is loaded or it is turned off, but this app can no longer save them.` };
     }
     clearDrafts();
+    songs.disconnected(!!problem);
+    if (songs.resuming()) problem = { ...problem, message: `${problem.message} Your place in “${songs.resuming()}” is kept.` };
   }
   ui.problem = problem;
   $$('dialog[open]').forEach((d) => d.close());
@@ -168,6 +169,7 @@ window.ampApp = {
         endSession(event.message, event.quiet ? null : { message: event.message, fix: event.fix });
         android.failPendingWrites();
         break;
+      case 'file': songs.fileOpened(event); break;
       default:
     }
   },
@@ -176,8 +178,8 @@ window.ampApp = {
     const open = $$('dialog[open]').at(-1);
     if (open) { open.close(); return true; }
     if (connecting) { android.disconnect(); return true; }
-    if (session && ui.tab !== 'sound') { showTab('sound'); return true; }
-    return false;
+    if (session && ui.tab !== 'songs') { showTab('songs'); return true; }
+    return !!session && songs.up();
   },
 };
 
@@ -192,7 +194,7 @@ function render() {
   $('#status-label').textContent = online ? state.demo ? 'Demo amp' : 'Connected' : connecting ? 'Connecting' : 'Not connected';
   $('#demo-bar').hidden = !(online && state.demo);
   $('#view-connect').hidden = online;
-  for (const tab of ['sound', 'volume', 'practice']) $(`#view-${tab}`).hidden = !online || ui.tab !== tab;
+  for (const tab of ['songs', 'sound', 'volume', 'practice']) $(`#view-${tab}`).hidden = !online || ui.tab !== tab;
   $$('[data-tab]').forEach((b) => { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#busy').hidden = !state.busy;
 
@@ -200,12 +202,14 @@ function render() {
   const focus = document.activeElement?.dataset?.focus;
   if (!online) renderConnect();
   else {
+    if (ui.tab === 'songs') songs.render(state);
     renderDock(state);
     if (ui.tab === 'sound') renderSound(state);
     if (ui.tab === 'volume') renderVolume();
     if (ui.tab === 'practice') renderPractice();
   }
   if ($('#presets-dialog').open) renderPresets(state);
+  songs.stage();
   if (focus && document.activeElement === document.body) $(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   applyBusy(state);
 }
@@ -237,13 +241,15 @@ function renderDock(state) {
   $('#now-number').textContent = preset ? numberOf(state, preset.preset_id) || '' : '';
   $('#now-name').textContent = preset ? displayName(preset) : 'Choose a preset';
   const pending = draftCount();
+  const trial = songs.trial();
   const note = !preset ? `${plural(state.presets.length, 'preset')} on the amp`
-    : pending ? `${plural(pending, 'change')} not applied` : state.dirty ? 'Changes not saved' : state.editable ? 'Ready to edit' : 'Not loaded for editing';
+    : pending ? `${plural(pending, 'change')} not applied` : trial ? `Trying ${trial.song}` : state.dirty ? 'Changes not saved' : state.editable ? 'Ready to edit' : 'Not loaded for editing';
   $('#now-note').textContent = note;
   $('#now-note').classList.toggle('warn', !!preset && (pending > 0 || state.dirty));
   const save = $('#save');
-  save.hidden = !(state.dirty && state.editable);
-  save.textContent = isUser(preset?.preset_id) ? 'Save' : 'Save as';
+  // While a song is being tried, the only way to save is as a new preset.
+  save.hidden = !(state.dirty && state.editable) || trial?.state === 'partial';
+  save.textContent = trial ? 'Keep' : isUser(preset?.preset_id) ? 'Save' : 'Save as';
   $('#open-presets').disabled = !state.presets.length;
   $('#tab-presets').disabled = !state.presets.length;
   $('#previous').dataset.off = $('#next').dataset.off = String(state.presets.length < 2);
@@ -416,17 +422,23 @@ function openPresets() {
   row?.scrollIntoView({ block: 'center' });
 }
 
-async function load(presetId) {
+/** Ask before unsaved changes are replaced. A tried song that was not adjusted is no loss. */
+async function confirmLoss() {
   const state = snapshot();
   const pending = draftCount();
-  if (state.dirty || pending) {
+  if ((state.dirty && !songs.disposable()) || pending) {
     const what = state.dirty ? 'The changes you made to this sound are not saved.' : `${plural(pending, 'change')} not applied yet.`;
-    if (!await ask('Lose your changes?', `${what} Loading a preset replaces them.`, 'Load anyway')) return;
+    return ask('Lose your changes?', `${what} Loading a preset replaces them.`, 'Load anyway');
   }
+  return true;
+}
+
+async function load(presetId) {
+  if (!await confirmLoss()) return;
   $('#presets-dialog').close();
-  if (await run('Loading preset', () => panel.act('load', presetId))) clearDrafts();
+  if (await run('Loading preset', () => panel.act('load', presetId))) { clearDrafts(); songs.ended(); }
   render();
-  $('#main').scrollTop = 0;
+  if (ui.tab !== 'songs') $('#main').scrollTop = 0;
 }
 
 function step(direction) {
@@ -437,15 +449,19 @@ function step(direction) {
   if (list[next]) void load(list[next].preset_id);
 }
 
-function openName(kind) {
+let nameGiven = {}; // what the name dialog is open for
+
+/** kind is 'rename' or 'saveAs'; anything else needs its own title, label and submit(name). */
+function openName(kind, given = {}) {
   const { current } = snapshot();
   const rename = kind === 'rename';
-  $('#name-dialog').dataset.kind = kind;
-  $('#name-title').textContent = rename ? 'Rename preset' : 'Save as new preset';
-  $('#name-text').textContent = rename ? 'The sound stays the same.' : `Saves the sound you hear now. The original stays as it was.${draftCount() ? ' Changes you have not applied are not included.' : ''}`;
-  $('#name-input').value = rename ? current.name.trim() : '';
+  nameGiven = { kind, ...given };
+  $('#name-label').textContent = given.label ?? 'Preset name';
+  $('#name-title').textContent = given.title ?? (rename ? 'Rename preset' : 'Save as new preset');
+  $('#name-text').textContent = given.text ?? (given.submit ? '' : rename ? 'The sound stays the same.' : `Saves the sound you hear now. The original stays as it was.${draftCount() ? ' Changes you have not applied are not included.' : ''}`);
+  $('#name-input').value = given.value ?? (rename ? current.name.trim() : '');
   $('#name-error').textContent = '';
-  $('#name-submit').textContent = rename ? 'Rename' : 'Save';
+  $('#name-submit').textContent = given.action ?? (rename ? 'Rename' : 'Save');
   $('#name-dialog').showModal();
   $('#name-input').focus();
 }
@@ -455,15 +471,19 @@ async function submitName() {
   if (!name) { $('#name-error').textContent = 'Type a name first.'; $('#name-input').focus(); return; }
   const { current } = snapshot();
   $('#name-dialog').close();
-  if ($('#name-dialog').dataset.kind === 'rename') {
-    await run('Renaming', () => panel.act('rename', current.preset_id, name));
+  const { kind, submit } = nameGiven;
+  if (submit) { await submit(name); return; }
+  if (kind === 'rename') {
+    if (await run('Renaming', () => panel.act('rename', current.preset_id, name))) { songs.renamed(current.preset_id, current.name, name); render(); }
   } else if (await run('Saving new preset', () => panel.act('saveAs', current.preset_id, name, current.genre < 255 ? current.genre : 0))) {
     clearDrafts();
+    songs.ended();
     render();
   }
 }
 
 async function save() {
+  if (songs.trial()) { songs.askKeep(); return; }
   const { current } = snapshot();
   if (!isUser(current.preset_id)) { openName('saveAs'); return; }
   const left = draftCount();
@@ -482,6 +502,7 @@ async function applyEdits() {
   if (modelId) {
     await run('Changing model', async () => {
       const { slot } = await panel.act('setModel', preset_id, slotId, modelId);
+      songs.touched();
       drafts.models.delete(modelKey);
       for (const { key } of slotDrafts(state)) drafts.values.delete(key);
       return { message: slot.bypass_raw === 0 ? 'Model changed' : slot.bypass_raw === 1 ? 'Model changed. The amp left this block off.' : 'Model changed' };
@@ -495,6 +516,7 @@ async function applyEdits() {
         if (index) error.message = `${index} of ${changes.length} changes applied, then: ${error.message}`;
         throw error;
       }
+      songs.touched();
       drafts.values.delete(key);
     }
     return { message: 'Applied' };
@@ -605,7 +627,7 @@ const BUTTONS = {
   },
   'menu-read': () => DO.refresh(),
   'menu-reload': () => DO.load(),
-  'menu-save-as': () => openName('saveAs'),
+  'menu-save-as': () => (songs.trial()?.state === 'ok' ? songs.askKeep() : openName('saveAs')),
   'menu-rename': () => openName('rename'),
   'menu-disconnect': async () => {
     if (panel.state.dirty && !await ask('Disconnect now?', 'Changes that are not saved can no longer be saved from this app after you disconnect.', 'Disconnect')) return;
@@ -620,7 +642,7 @@ const BUTTONS = {
   connect, demo: startDemo, 'exit-demo': () => endSession('demo ended'), 'connect-cancel': () => android.disconnect(),
   'connect-fix': () => android.fix(ui.problem.fix),
   'tab-presets': openPresets, 'open-presets': openPresets, previous: () => step(-1), next: () => step(1), save,
-  power: () => { const s = snapshot(); const slot = slotOf(s); return run('Switching block', async () => { await panel.act('setActive', s.current.preset_id, slot.slot_id, slot.bypass_raw !== 0); }); },
+  power: () => { const s = snapshot(); const slot = slotOf(s); return run('Switching block', async () => { await panel.act('setActive', s.current.preset_id, slot.slot_id, slot.bypass_raw !== 0); songs.touched(); }); },
   apply: applyEdits,
   undo: () => { const s = snapshot(); drafts.models.delete(`${s.current.preset_id}:${ui.slotId}`); slotDrafts(s).forEach(({ key }) => drafts.values.delete(key)); render(); },
   'confirm-yes': () => $('#confirm-dialog').close('yes'),
@@ -639,6 +661,7 @@ document.addEventListener('click', (event) => {
   if (button.classList.contains('menu-item')) $('#menu-dialog').close();
   if (d.close !== undefined) button.closest('dialog').close();
   else if (BUTTONS[button.id]) void BUTTONS[button.id]();
+  else if (songs.click(button)) return;
   else if (d.do) void DO[d.do]();
   else if (d.tab) showTab(d.tab);
   else if (d.device) android.choose(d.device);
@@ -668,6 +691,7 @@ document.addEventListener('click', (event) => {
 document.addEventListener('input', (event) => {
   const input = event.target;
   if (input.id === 'search') renderPresets(snapshot());
+  else if (input.id === 'song-search') songs.searched();
   else if (input.id === 'volume-range') setVolumeDraft(Number(input.value));
   else if (input.dataset.tool) setToolDraft(input.dataset.tool, input);
   else if (input.dataset.parameter && input.value !== '') {
@@ -697,6 +721,9 @@ $$('dialog').forEach((dialog) => dialog.addEventListener('click', (event) => { i
 async function start() {
   effects = new Effects(await (await fetch('core/effect_catalog.json')).json());
   panel = new Panel(effects, new PickupNotes());
+  songs = createSongs({ effects, panel, snapshot, run, ask, notify, render, load, openName, clearDrafts, draftCount, confirmLoss, displayName, isUser, pickupDrawing,
+    blockNames: Object.fromEntries(Object.entries(BLOCKS).map(([key, [, name]]) => [key, name])) });
+  await songs.start();
   panel.onChange = render;
   panel.onNotice = (text) => notify(text, 'error');
   render();
