@@ -93,7 +93,7 @@ Most tones come from the [Guitar Tone Dataset](https://guitartoneadapt.com) by G
 - If the looper is recording or playing, the tempo is not changed. With a stored loop, the app asks first.
 - A song in a setlist can have its own tempo. The option **Set metronome tempo with each song** is off until you turn it on. It sends the tempo shortly after the amp has confirmed the song, and a problem with it does not affect the song.
 - A song's key is shown beside its name. It is the key that sounds. Where a source clearly says that the guitar was tuned down, the app says which shapes to play. Tap the tempo on the song's page to correct the key.
-- Most values are estimates from CC0 data of [AcousticBrainz](https://acousticbrainz.org), matched with [MusicBrainz](https://musicbrainz.org). [How they were made, and how often they are wrong](docs/song-tempos.md).
+- Most values are estimates from CC0 data of [AcousticBrainz](https://acousticbrainz.org), matched with [MusicBrainz](https://musicbrainz.org). On well-known songs that were kept out of the tuning, about one tempo in four was double the one that is felt, which Half corrects; the rest were right. 14 of 16 keys were right. [How they were made](docs/song-tempos.md).
 
 ![A song's tempo in Practice](docs/screenshots/tempo.png)
 

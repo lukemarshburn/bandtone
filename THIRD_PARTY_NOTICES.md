@@ -16,7 +16,7 @@ Song and artist names only say which tone is which. The app contains no recordin
 
 ## AcousticBrainz and MusicBrainz
 
-Song tempos and keys are estimated from measurements of [AcousticBrainz](https://acousticbrainz.org), a project of the Music Technology Group of Universitat Pompeu Fabra and the MetaBrainz Foundation, for recordings that were found with [MusicBrainz](https://musicbrainz.org). AcousticBrainz data and the core data of MusicBrainz are in the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Retrieved on 2026-12-31. [How it was done](docs/song-tempos.md). Neither project endorses this app.
+Song tempos and keys are estimated from measurements of [AcousticBrainz](https://acousticbrainz.org), a project of the Music Technology Group of Universitat Pompeu Fabra and the MetaBrainz Foundation, for recordings that were found with [MusicBrainz](https://musicbrainz.org). AcousticBrainz data and the core data of MusicBrainz are in the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Retrieved on 2026-12-31 and 2027-01-01. [How it was done](docs/song-tempos.md). Neither project endorses this app.
 
 Some tempos and keys were checked one by one against published sheet music and encyclopedia articles. Only the plain facts are used; the links are in [song-references.json](tools/data/song-references.json).
 

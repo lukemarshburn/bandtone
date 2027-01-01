@@ -57,6 +57,18 @@ test('the accuracy on the songs that were held out', () => {
   if (Object.values(facts.songs).some((f) => f[3] === 'e')) assert.ok(key.exact / key.shown >= 0.85, JSON.stringify(key));
 });
 
+test('the documentation states what is bundled and measured', () => {
+  const doc = readFileSync(at('docs/song-tempos.md'), 'utf8');
+  const count = (i, kind) => Object.values(facts.songs).filter((f) => f[i] === kind).length;
+  assert.ok(doc.includes(`| ${count(1, 'e')} | ${count(3, 'e')} |`));
+  assert.ok(doc.includes(`| ${count(1, 'c')} | ${count(3, 'c')} |`));
+  const guesses = new Map(Object.entries(evidence).map(([key, e]) => [key, { tempo: estimateTempo(e), key: estimateKey(e) }]));
+  const tempo = measure(guesses, references, 'bpm', 'held');
+  const key = measure(guesses, references, 'key', 'held');
+  assert.ok(doc.includes(`| ${tempo.references} | ${tempo.shown} | ${tempo.exact} | **`));
+  assert.ok(doc.includes(`| ${key.references} | ${key.shown} | ${key.exact} | **`));
+});
+
 // ---- The rules ----
 
 const row = (bpm, { beats = bpm, steady = 95 } = {}) => ['id', 200, bpm, beats, steady, 0, 0, 0];

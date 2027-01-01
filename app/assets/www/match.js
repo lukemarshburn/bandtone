@@ -44,7 +44,8 @@ export function createMatch(app, songs) {
     if (document.activeElement !== field) field.value = s.tempo ? show(s.tempo.bpm) : '';
     const { count, bpm } = tap.result();
     part('taps').textContent = !count ? 'Play the song and tap along' : bpm ? `${show(bpm)} BPM from ${count} taps` : `Keep going, ${4 - count} more`;
-    put(part('reset'), s.own ? `<button class="button" data-match="reset" data-focus="${where}-reset">${s.without ? `Go back to ${show(s.without.bpm)} BPM` : 'Forget this tempo'}</button>` : '');
+    const maybeDouble = s.tempo?.label === 'estimated' && s.tempo.bpm >= 125;
+    put(part('reset'), maybeDouble ? 'Estimates are sometimes twice as fast as the song feels. Then tap Half.' : s.own ? `<button class="button" data-match="reset" data-focus="${where}-reset">${s.without ? `Go back to ${show(s.without.bpm)} BPM` : 'Forget this tempo'}</button>` : '');
   }
 
   function renderPractice(state, group) {
