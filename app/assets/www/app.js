@@ -11,6 +11,7 @@ import { PICKUPS, PickupNotes } from './core/pickups.js';
 import { FIRST_USER_ID } from './core/presets.js';
 import { SimulatedAmp } from './core/sim.js';
 import { createSongs } from './songs.js';
+import { startUpdates } from './update.js';
 import { $, $$, esc, plural } from './view.js';
 
 const BLOCKS = { GAT: ['Gate', 'Noise gate'], COM: ['Comp', 'Compressor'], WAH: ['Wah', 'Drive and wah'], AMP: ['Amp', 'Amplifier'],
@@ -718,6 +719,19 @@ $('#name-form').addEventListener('submit', (event) => { event.preventDefault(); 
 // Tapping outside a dialog closes it.
 $$('dialog').forEach((dialog) => dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); }));
 
+// ---- Updates: when a note may appear, and when the app may close ----
+
+const recording = () => [1, 2, 3].includes(readings.tools.get('looper_recording_state')?.value) && panel.state.connected;
+const updateHooks = {
+  canInterrupt: () => !panel.busy && !connecting && !panel.state.dirty && !draftCount() && !drafts.tools.size
+    && drafts.volume === null && !recording() && !$('dialog[open]'),
+  installBlock: () => {
+    if (panel.busy || connecting) return 'The app is talking to the amp. Wait until it has finished, then tap Install again.';
+    if (recording()) return 'The looper is recording. Stop it first, then tap Install again.';
+    return (panel.state.dirty && !panel.state.demo) || draftCount() ? 'unsaved' : '';
+  },
+};
+
 async function start() {
   effects = new Effects(await (await fetch('core/effect_catalog.json')).json());
   panel = new Panel(effects, new PickupNotes());
@@ -727,5 +741,6 @@ async function start() {
   panel.onChange = render;
   panel.onNotice = (text) => notify(text, 'error');
   render();
+  startUpdates(updateHooks);
 }
 void start();

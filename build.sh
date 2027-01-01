@@ -12,6 +12,7 @@
 set -eu
 cd "$(dirname "$0")"
 . ./app.conf
+. ./update.conf
 
 SDK=${ANDROID_HOME:-$HOME/Android/Sdk}
 TOOLS=$SDK/build-tools/${BUILD_TOOLS:-35.0.0}
@@ -53,6 +54,12 @@ NAME_XML=$(printf %s "$APP_NAME" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/
 NAME_SED=$(printf %s "$NAME_XML" | sed -e 's/[\\&|]/\\&/g')
 printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><string name="app_name">"%s"</string></resources>\n' \
   "$(printf %s "$NAME_XML" | sed "s/'/\\\\'/g")" >"$OUT/res/values/app_name.xml"
+FILE_NAME=$(printf %s "$APP_NAME" | tr -cd 'A-Za-z0-9')
+case "$UPDATE_REPO$UPDATE_CERT" in *[!A-Za-z0-9._/-]*) fail "unexpected characters in update.conf" ;; esac
+printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>%s%s%s</resources>\n' \
+  "<string name=\"update_repo\" translatable=\"false\">$UPDATE_REPO</string>" \
+  "<string name=\"update_cert\" translatable=\"false\">\"$UPDATE_CERT\"</string>" \
+  "<string name=\"update_asset\" translatable=\"false\">\"$FILE_NAME\"</string>" >"$OUT/res/values/update.xml"
 cp -R app/assets/www "$OUT/assets/www"
 sed "s|@APP_NAME@|$NAME_SED|g" app/assets/www/index.html >"$OUT/assets/www/index.html"
 
@@ -71,12 +78,15 @@ find "$OUT/classes" -name '*.class' >"$OUT/classes.txt"
 
 (cd "$OUT/dex" && jar --update --file ../base.apk --no-manifest classes.dex)
 "$TOOLS/zipalign" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"
-APK=dist/$(printf %s "$APP_NAME" | tr -cd 'A-Za-z0-9')-$VERSION_NAME$SUFFIX.apk
+APK=dist/$FILE_NAME-$VERSION_NAME$SUFFIX.apk
 "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "${KEY_ALIAS:-release}" \
   --ks-pass "file:$PASSWORD_FILE" --v1-signing-enabled false --v2-signing-enabled true --out "$APK" "$OUT/aligned.apk"
 rm -f "$APK.idsig"
 
 "$TOOLS/zipalign" -c -p 4 "$APK"
 "$TOOLS/apksigner" verify "$APK"
-if "$TOOLS/aapt2" dump permissions "$APK" | grep -q INTERNET; then fail "the APK asks for internet access"; fi
+# The page must stay offline, and no permission may slip in unnoticed.
+FOUND=$("$TOOLS/aapt2" dump permissions "$APK" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | sed 's/^android.permission.//' | sort | tr '\n' ' ')
+WANTED="ACCESS_NETWORK_STATE BLUETOOTH_CONNECT BLUETOOTH_SCAN FOREGROUND_SERVICE FOREGROUND_SERVICE_CONNECTED_DEVICE INTERNET REQUEST_INSTALL_PACKAGES "
+[ "$FOUND" = "$WANTED" ] || fail "unexpected permissions: $FOUND"
 echo "Built $APK"

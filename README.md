@@ -1,6 +1,6 @@
 # BandTone
 
-Control a JBL BandBox Solo guitar amp from an Android phone, directly over Bluetooth LE. No computer, account or internet connection is needed.
+Control a JBL BandBox Solo guitar amp from an Android phone, directly over Bluetooth LE. No computer or account is needed, and it works without internet.
 
 This is an unofficial project. It is not made, approved or supported by JBL or Harman. It is an Android port of [BandBox Studio](https://github.com/opethlike/bandbox-studio) for macOS by opethlike and contributors.
 
@@ -32,6 +32,18 @@ Android 12 or newer is required. [Build the APK](#build), copy it to the phone, 
 ```sh
 adb install -r dist/BandTone-0.2.0.apk
 ```
+
+## Updates
+
+From the first version that has the updater, the app can update itself. Once a day, when you open it while the phone is online, it asks GitHub whether there is a newer release of this project. If so, a note shows what is new, with **Update**, **Later** and **Skip this version**. Nothing is downloaded until you tap **Update**, and Android asks you to confirm the install. Your data in the app is kept.
+
+- To check yourself, open the menu, then **About**, then **Check for updates**. To stop automatic checks, turn off **Check once a day** there. The app then goes online only when you tap a button.
+- The app contacts only GitHub (`api.github.com`, `github.com` and `release-assets.githubusercontent.com`), over HTTPS. It sends its name and version, with no account, identifier or statistics. As with any website, GitHub sees your IP address.
+- Before installing, it checks the file's size and SHA-256 checksum, and that it is a newer version of this app signed with the same key.
+- The first time, Android asks you to allow this app to install apps. You can take that back in Android's settings at any time.
+- Copies that you build and sign yourself do not update themselves. See [docs/RELEASING.md](docs/RELEASING.md).
+
+![Update note](docs/screenshots/412x915-update-1-available.png)
 
 ## First use
 
@@ -67,12 +79,12 @@ ANDROID_HOME=/path/to/sdk JAVA_HOME=/path/to/jdk ./build.sh
 
 The APK is written to `dist/`. Without a release key, the script makes a local debug key and adds `-debug` to the file name. To sign releases, set `KEYSTORE`, `KEYSTORE_PASSWORD_FILE` and `KEY_ALIAS`; the defaults are listed at the top of [build.sh](build.sh). Keep the key and its password outside the repository, and back them up: updates must be signed with the same key.
 
-**Renaming:** the name, app ID and version are set only in [app.conf](app.conf). They feed the launcher label, the title in the app and the APK file name. (This README and the screenshots are separate.)
+**Renaming:** the name, app ID and version are set only in [app.conf](app.conf). They feed the launcher label, the title in the app and the APK file name. Where updates come from is set in [update.conf](update.conf). (This README and the screenshots are separate.)
 
 ## Tests
 
 ```sh
-npm test                                   # protocol, tones and simulated amp, needs Node 22
+npm test                                   # protocol, simulated amp and updater, needs Node 22 and a JDK
 CHROME=/path/to/chrome npm run test:ui     # the screens, in a real Chrome
 ```
 
@@ -83,11 +95,12 @@ CHROME=/path/to/chrome npm run test:ui     # the screens, in a real Chrome
 | Part | Job |
 | --- | --- |
 | `app/src` | Java: permissions, finding the amp, one Bluetooth connection, showing the page. It does not know what packets mean |
+| `app/src`, `Update*.java` | Java: updates from GitHub, the only part that uses the internet |
 | `app/assets/www/core` | JavaScript: protocol, request builders, reply checks, the amp's operations, simulated amp. No screen code, so it also runs in Node |
 | `app/assets/www` | The screens |
 | `tools` | Makes the bundled tones from the dataset |
 
-The page is loaded from inside the app under a fixed address, with a strict content policy. All other addresses are blocked, and the app has no internet permission.
+The page is loaded from inside the app under a fixed address, with a strict content policy. All other addresses are blocked, and the page cannot load anything from the network. The internet permission is there only for updates, which Java handles. The page can ask it to check, download, cancel or install, but cannot name an address or a file.
 
 Differences from the original:
 
@@ -142,6 +155,14 @@ Do these in order, and stop at the first surprise. Write down any message shown.
 28. Turn the amp off in play mode, then connect again. The app should return to the same song.
 29. Share a tone to a notes app, and import it again as text and as a file.
 30. Update from 0.1.0: the pickup choices should still be there.
+
+**Updates** (needs a published release and an older installed version)
+
+31. In About, tap **Check for updates** online and offline. Both should give a clear answer.
+32. Update from the older version: refuse the permission once, then allow it, and check that the app goes on by itself.
+33. Cancel a download, and cancel Android's install question. The app should say so and still work.
+34. Install the update. Check that pickup choices and settings are still there.
+35. Try an update on mobile data, and with unsaved changes. The app should ask first.
 
 ## Licence
 
