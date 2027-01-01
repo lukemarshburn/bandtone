@@ -224,7 +224,7 @@ export function createSetlists(app) {
 
     $('#stage-status').className = `stage-status${pending ? ' pending' : failed ? ' failed' : ''}`;
     const ready = current && !state.uncertain && state.current?.preset_id === current.preset_id;
-    put($('#stage-status'), pending ? `<span class="spinner"></span><span>Switching to <b>${esc(pending.title)}</b></span>` : failed ? `${icon('warning')}<span>${esc(failed.title)} was not loaded. ${esc(player.failed.message)}</span>` : ready ? `${icon('check')}<span>On the amp${following?.entry === current.id && following.text ? ` · ${following.text}` : ''}</span>` : '');
+    put($('#stage-status'), pending ? `<span class="spinner"></span><span>Switching to <b>${esc(pending.title)}</b></span>` : failed ? `${icon('warning')}<span>${esc(failed.title)} was not loaded. ${esc(player.failed.message)}</span>` : ready ? `${icon('check')}<span>${following?.entry === current.id && following.text ? `<span class="on-amp">On the amp · </span>${following.text}` : 'On the amp'}</span>` : '');
 
     $('#stage-dialog').classList.toggle('switching', !!pending);
     const { previous, next, skipped } = around(current);

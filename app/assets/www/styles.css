@@ -443,6 +443,7 @@ h3 + .preset { border-top: 0; }
 .big-text .parameter .number { width: 88px; }
 .big-text .list-tools, .big-text .box-actions { grid-template-columns: minmax(0, 1fr); }
 .big-text .stage-status { font-size: calc(18px * var(--fixed)); }
+.big-text .on-amp { display: none; } /* one line, so that the pickup position stays in view */
 .big-text .stage-after { font-size: calc(18px * var(--fixed)); }
 .big-text .stage-after strong { font-size: calc(24px * var(--fixed)); }
 .big-text .stage-pickup p, .big-text .stage-note { font-size: 20px; }
