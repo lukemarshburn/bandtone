@@ -24,6 +24,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerController;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -61,6 +62,7 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
     private WebView web;
     private BluetoothManager bluetooth;
     private AmpConnection amp;
+    private Updater updater;
     private boolean visible;
     /** Connect was pressed and Android is asking for permission or Bluetooth. */
     private boolean connectWanted;
@@ -87,6 +89,7 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
         root.setBackgroundColor(getColor(R.color.background));
         setContentView(root);
         keepClearOfSystemBars();
+        updater = new Updater(this, this::tellUpdate);
         openPage();
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -105,6 +108,18 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        updater.resume();
+    }
+
+    @Override
+    protected void onPause() {
+        updater.pause();
+        super.onPause();
+    }
+
+    @Override
     protected void onStop() {
         visible = false;
         super.onStop();
@@ -113,6 +128,7 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
     @Override
     protected void onDestroy() {
         unregisterReceiver(adapterChanges);
+        updater.close();
         if (amp != null) amp.stop();
         keepRunning(false);
         main.removeCallbacksAndMessages(null);
@@ -179,13 +195,22 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
         settings.setAllowContentAccess(false);
         settings.setGeolocationEnabled(false);
         settings.setSupportZoom(false);
+        keepOffline(settings);
         web.setWebViewClient(new LocalPages());
-        web.addJavascriptInterface(new AppBridge(web), "AmpNative");
+        AppBridge bridge = new AppBridge(web);
+        web.addJavascriptInterface(bridge, "AmpNative");
+        web.addJavascriptInterface(updater.bridge(bridge::run), "AmpUpdate");
         // The page handles packets while the screen is off, so keep it alive.
         web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.loadUrl(HOME);
+    }
+
+    /** Only Updater uses the internet. The page has the same limits as without the permission. */
+    private static void keepOffline(WebSettings settings) {
+        settings.setBlockNetworkLoads(true);
+        ServiceWorkerController.getInstance().getServiceWorkerWebSettings().setBlockNetworkLoads(true);
     }
 
     private void closePage() {
@@ -194,6 +219,7 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
         web = null;
         root.removeView(old);
         old.removeJavascriptInterface("AmpNative");
+        old.removeJavascriptInterface("AmpUpdate");
         old.destroy();
     }
 
@@ -237,6 +263,10 @@ public final class MainActivity extends Activity implements AmpConnection.Listen
     private void tell(JSONObject event) {
         // JSON is valid JavaScript, so names from the amp stay plain data.
         if (web != null) web.evaluateJavascript("window.ampApp && window.ampApp.event(" + event + ")", null);
+    }
+
+    private void tellUpdate(JSONObject state) {
+        if (web != null) web.evaluateJavascript("window.ampUpdate && window.ampUpdate.event(" + state + ")", null);
     }
 
     private static JSONObject event(String type, Object... pairs) {
