@@ -1,6 +1,4 @@
-<p align="center"><img src="docs/logo/rounded.svg" width="160" alt="BandTone logo: a five-way pickup switch with an amber tip"></p>
-
-<h1 align="center">BandTone</h1>
+<p align="center"><img src="docs/logo/banner.svg" width="100%" alt="BandTone"></p>
 
 Control a JBL BandBox Solo guitar amp from an Android phone, directly over Bluetooth LE. No computer or account is needed, and it works without internet.
 
