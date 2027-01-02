@@ -146,6 +146,8 @@ const FILES = {
   'app/res/drawable/ic_monochrome.xml': drawable('The switch in one colour, for themed icons.', 108, themed),
   'app/res/drawable/ic_notification.xml': drawable('The switch in one colour, for the status bar.', 24, small),
   'docs/logo/icon.svg': file('0 0 108 108', svg([...background, ...foreground], 'icon-')),
+  // What a launcher shows of the icon (72 of 108 dp), with round corners, for the README.
+  'docs/logo/rounded.svg': file('18 18 72 72', `<defs><clipPath id="round"><rect x="18" y="18" width="72" height="72" rx="16"/></clipPath></defs><g clip-path="url(#round)">${svg([...background, ...foreground], 'round-')}</g>`),
   'docs/logo/mark.svg': file(MARK_BOX, svg(picture('mark', MARK), 'mark-')),
   'docs/logo/one-colour.svg': file('0 0 24 24', svg(small, 'flat-')).replaceAll('#ffffff', 'currentColor'),
   'app/assets/www/logo.js': `// Made by tools/make_logo.mjs. Each copy on a page needs its own \`id\`.\nexport const mark = (id) => \`<svg class="brand-mark" viewBox="${MARK_BOX}" aria-hidden="true" focusable="false">${svg(picture('mark', MARK), '${id}-')}</svg>\`;\n`,
